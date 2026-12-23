@@ -73,7 +73,8 @@ void gfx_cell(struct canvas *c, int x, int y, int row, int col) {
 static void draw_direct(int row, int col) {
     gfx_cell(&gfx_screen, (gfx_screen.width - COLS * FONT_W) / 2, (gfx_screen.height - ROWS * FONT_H) / 2, row, col);
 }
-void gfx_cell_changed(int row, int col) { draw_direct(row, col); }
+void (*gfx_cell_hook)(int row, int col);
+void gfx_cell_changed(int row, int col) { (gfx_cell_hook ? gfx_cell_hook : draw_direct)(row, col); }
 void gfx_cursor(int row, int col, bool visible) {
     int old_row = cursor_row, old_col = cursor_col;
     cursor_row = visible && row < ROWS && col < COLS ? row : -1;
@@ -82,6 +83,7 @@ void gfx_cursor(int row, int col, bool visible) {
     if (cursor_row >= 0) gfx_cell_changed(cursor_row, cursor_col);
 }
 void gfx_show_text(void) {
+    gfx_cell_hook = NULL;
     gfx_clip(&gfx_screen, 0, 0, gfx_screen.width, gfx_screen.height);
     gfx_fill(&gfx_screen, 0, 0, gfx_screen.width, gfx_screen.height, palette[screen_cells[0] >> 12]);
     for (int r = 0; r < ROWS; r++) for (int c = 0; c < COLS; c++) draw_direct(r, c);
@@ -96,3 +98,8 @@ bool gfx_start(void) {
     gfx_show_text();
     return true;
 }
+
+/* Stand-ins, for when the desktop is left out of the build. */
+__attribute__((weak)) void desktop_start(void) {}
+__attribute__((weak)) void pointer_moved(int dx, int dy, bool down) { (void)dx; (void)dy; (void)down; }
+__attribute__((weak)) void pointer_at(int x, int y, bool down) { (void)x; (void)y; (void)down; }

@@ -29,5 +29,6 @@ void gfx_text(struct canvas *c, int x, int y, const char *s, u32 ink, u32 paper)
 /* The 80x25 text screen, drawn as pixels with its corner at x, y. */
 void gfx_cell(struct canvas *c, int x, int y, int row, int col);
 void gfx_cell_changed(int row, int col);        /* called by screen.c */
+extern void (*gfx_cell_hook)(int row, int col); /* if set, told of it instead of drawing */
 void gfx_cursor(int row, int col, bool visible);
 void gfx_show_text(void);                       /* text over the whole screen, no desktop */

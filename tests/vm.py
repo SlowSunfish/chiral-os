@@ -1,5 +1,5 @@
 """Starts Chiral OS in QEMU, presses real keys, and reads the screen."""
-import os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+import os, re, shutil, socket, struct, subprocess, sys, tempfile, threading, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
@@ -17,6 +17,7 @@ def symbol(arch, name):
 
 class VM:
     def __init__(self, arch, image=None, memory=128, cable=None, mac=1, rng=False, direct=None, extra=()):
+        self.height = 768 if arch == 'x86_64' else 800
         self.arch, self.cells = arch, symbol(arch, 'screen_cells')
         self.dir = tempfile.mkdtemp(dir=TMP)
         mon, ser = os.path.join(self.dir, 'mon'), os.path.join(self.dir, 'ser')
@@ -86,6 +87,31 @@ class VM:
         return self.wait(expect)
     def shot(self, name):
         if SHOTS and self.arch == 'x86_64': self.cmd(f'screendump "{SHOTS}/{name}.ppm"')
+    def settle(self):
+        last = None
+        while (now := (self.number('mouse_x'), self.number('mouse_y'))) != last: last = now; time.sleep(.08)
+        return now
+    def point(self, x, y):                  # a mouse can only say how far it moved
+        at = self.settle()
+        for _ in range(8):
+            if at == (x, y): break
+            for i in range(steps := max(abs(x - at[0]), abs(y - at[1])) // 100 + 1):
+                part = lambda d: d * (i + 1) // steps - d * i // steps
+                self.cmd(f'mouse_move {part(x - at[0])} {part(y - at[1])}'); time.sleep(.02)
+            at = self.settle()
+        return at
+    def button(self, down): self.cmd(f'mouse_button {int(down)}'); time.sleep(.12)
+    def click(self, x, y): self.point(x, y); self.button(1); self.button(0); time.sleep(.15)
+    def windows(self):                      # title -> x, y, w, h, open; from struct window in apps/desktop.c
+        f = os.path.join(self.dir, 'win')
+        self.cmd(f'memsave {symbol(self.arch, "windows")} {48 * 3} "{f}"')
+        d = open(f, 'rb').read()
+        return {n: struct.unpack_from('<4i?', d, i * 48 + 24) for i, n in enumerate(('Terminal', 'Files', 'System'))}
+    def pixels(self):
+        f = os.path.join(self.dir, 'shot')
+        self.cmd(f'screendump "{f}"')
+        d = open(f, 'rb').read(); head, w, h, rest = re.match(rb'(P6\s+(\d+)\s+(\d+)\s+255\s)()', d, re.S).groups()
+        return int(w), int(h), d[len(head):]
     def quit(self):
         self.p.kill(); self.p.wait(); self.s.close()
 

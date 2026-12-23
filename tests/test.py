@@ -1,5 +1,6 @@
 """Checks everything except Link, on both kinds of computer.
 Usage: python3 tests/test.py [folder for screenshots]"""
+import random
 from vm import *
 
 # THE LIMITS. A change that breaks one of these is too heavy.
@@ -91,6 +92,45 @@ def test(arch):
     for mb in 8, 3000:
         vm = start(arch, image, mb); vm.run('calc 6*7', '\n42'); vm.quit(); check(f'works with {mb} MB of memory')
 
+def test_desktop(arch, image, **more):
+    print('\nDesktop on ' + arch)
+    global vm
+    vm = start(arch, image, **more); time.sleep(.6)
+    bar = vm.height - 16
+    used = int(re.search(r'using (\d+) KB', vm.run('mem', 'heap')).group(1)); check(f'uses {used} KB with the desktop', used < MAX_MEMORY_KB)
+    check('the mouse moves the pointer', vm.point(300, 200) == (300, 200))
+    vm.click(230, bar); check('open a window from the taskbar', vm.windows()['Files'][4])
+    vm.click(320, bar); check('and another', vm.windows()['System'][4]); vm.shot('desktop')
+    x, y, w, h, _ = vm.windows()['Files']
+    vm.point(x + 60, y - 12); vm.button(1); vm.cmd('mouse_move -90 40'); vm.settle(); vm.cmd('mouse_move -90 40'); vm.settle(); vm.button(0)
+    now = vm.windows()['Files']; check('drag a window by its title', now[:2] == (x - 180, y + 80), f'{(x, y)} {now}')
+    vm.cmd('mouse_move 50 50'); vm.settle(); check('and let go of it', vm.windows()['Files'] == now)
+    x, y = now[:2]
+    vm.run('cat notes.txt', 'chiral>'); names = re.findall(r'\d+  (\S+)', vm.run('ls', 'saved on disk').split(' ls\n')[1])
+    vm.type('clear\n'); vm.click(x + 40, y + 8 + 22 * names.index('notes.txt') + 10); vm.wait('^S save'); check('click a file to edit it')
+    vm.click(x + 40, y + 18); vm.wait('^S save'); check('a second click waits its turn', vm.number('clicks_out') == vm.number('clicks_in')); vm.key('ctrl-q'); time.sleep(.3)
+    vm.click(x + w - 10, y - 12); check('close a window', not vm.windows()['Files'][4])
+    x, y, w, h, _ = vm.windows()['Terminal']; vm.click(x + w - 10, y - 12); check('close the terminal', not vm.windows()['Terminal'][4])
+    vm.click(140, bar); vm.run('calc 6*7', '\n42'); check('open it again, still working', vm.windows()['Terminal'][4])
+
+    # Redrawing only what changed must give the same picture as redrawing everything.
+    r = random.Random(3)
+    for _ in range(25):
+        vm.cmd(f'mouse_move {r.randrange(-300, 300)} {r.randrange(-250, 250)}'); vm.cmd(f'mouse_button {r.randrange(2)}'); time.sleep(.03)
+        if r.random() < .3: vm.type('ls\n')
+    vm.button(0); vm.run('bar off', 'chiral>'); vm.click(3, 3)
+    for name, at in ('Files', 230), ('System', 320):
+        while vm.windows()[name][4]: vm.click(at, bar)
+    a = vm.pixels()
+    vm.type('clear\n'); vm.type('desktop off\n'); time.sleep(.5); check('desktop off: only text', b'\x5f\xe6\xf2' not in vm.pixels()[2][-a[0] * 3 * 30:])
+    after = int(re.search(r'using (\d+) KB', vm.run('mem', 'heap')).group(1)); check(f'and light again: {after} KB', after < used / 2)
+    vm.type('clear\n'); vm.type('desktop on\nclear\n'); time.sleep(1); vm.point(3, 3); vm.type('ls\n'); time.sleep(.4)
+    vm.type('clear\n'); time.sleep(.3); a2 = vm.pixels()
+    vm.type('desktop off\n'); time.sleep(.4); vm.type('desktop on\nclear\n'); time.sleep(1); vm.point(3, 3); time.sleep(.3)
+    b2 = vm.pixels(); taskbar = 32 * a2[0] * 3
+    check('repairing gives the same picture as drawing it all', a2[2][:-taskbar] == b2[2][:-taskbar])
+    vm.type('crash null\n'); time.sleep(.6); p = vm.pixels(); check('a crash takes over the whole screen', p[2][:3] == b'\xc2\x38\x4a', p[2][:3]); vm.quit()
+
 def test_uefi():
     print('\nModern PC (UEFI)')
     global vm
@@ -110,6 +150,9 @@ def test_uefi():
 vm = None
 try:
     for arch in 'x86_64', 'arm64': test(arch)
+    image = pc_disk('desk.img')
+    vm = start('x86_64', image); vm.run('write notes.txt hello', 'chiral>'); time.sleep(.3); vm.quit()
+    test_desktop('x86_64', image)
     test_uefi()
     print(f'\nAll {count()} checks passed.')
 finally:

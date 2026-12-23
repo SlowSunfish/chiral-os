@@ -7,7 +7,7 @@
 #
 # Leave an app out by removing it from APPS. Nothing else has to change.
 ARCH ?= x86_64
-APPS ?= calc edit primes snake spin
+APPS ?= calc desktop edit primes snake spin
 # Drivers that are separate files, loaded only on computers that need them.
 LOADABLE ?= random
 DRIVERS  = hardware loader net virtio

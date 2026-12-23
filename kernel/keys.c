@@ -29,3 +29,32 @@ bool key_cancel(void) {
     unlock(f);
     return yes;
 }
+
+/* --- From key numbers to characters ---------------------------------------- */
+static const char plain[84] =
+    "\0\033" "1234567890-=\b\tqwertyuiop[]\n\0asdfghjkl;'`\0\\zxcvbnm,./\0*\0 ";
+static const char shifted[84] =
+    "\0\033!@#$%^&*()_+\b\tQWERTYUIOP{}\n\0ASDFGHJKL:\"~\0|ZXCVBNM<>?\0*\0 ";
+
+void key_event(int key, bool down) {
+    static bool shift, ctrl, caps;
+    if (key == K_CTRL) { ctrl = down; return; }
+    if (key == K_SHIFT_LEFT || key == K_SHIFT_RIGHT) { shift = down; return; }
+    if (!down) return;
+    if (key == K_CAPS) { caps = !caps; return; }
+    switch (key) {
+        case K_UP: key_push(KEY_UP); return;
+        case K_DOWN: key_push(KEY_DOWN); return;
+        case K_LEFT: key_push(KEY_LEFT); return;
+        case K_RIGHT: key_push(KEY_RIGHT); return;
+        case K_HOME: key_push(KEY_HOME); return;
+        case K_END: key_push(KEY_END); return;
+        case K_DELETE: key_push(KEY_DELETE); return;
+    }
+    if (key < 0 || key >= 84) return;
+    char c = shift ? shifted[key] : plain[key];
+    if (caps && c >= 'a' && c <= 'z') c -= 32;
+    else if (caps && c >= 'A' && c <= 'Z') c += 32;
+    if (ctrl) c = CTRL(c);
+    if (c) key_push(c);
+}

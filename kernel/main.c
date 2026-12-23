@@ -11,6 +11,7 @@ void kmain(void) {
     fs_init();
     drivers_init();
     bar_start();
+    desktop_start();        /* apps/desktop.c, if it is built in */
     link_init();
     shell();
 }

@@ -119,6 +119,8 @@ extern const struct command commands_start[], commands_end[];
 void error(const char *what, const char *why);
 char *split(char *s);           /* cuts off the first word; returns the rest */
 
+bool shell_submit(const char *line);     /* type a command for the user, if the shell is free */
+void desktop_start(void);
 bool run_command(char *line, bool remote);
 
 void bar_start(void);

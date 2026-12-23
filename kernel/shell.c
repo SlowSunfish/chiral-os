@@ -165,11 +165,29 @@ static void complete(char *line, int *n) {
     ksnprintf(full, sizeof full, "%s ", match);
     replace_line(line, n, full);
 }
+static char submitted[LINE];
+static volatile bool free_to_type;          /* at the prompt, with nothing typed yet */
+bool shell_submit(const char *line) {
+    u64 f = lock();
+    bool ok = free_to_type && !submitted[0];
+    if (ok) strlcpy(submitted, line, LINE);
+    unlock(f);
+    return ok;
+}
 static void read_line(char *line) {
     int n = 0, at = history_count;
     line[0] = 0;
     for (;;) {
-        int k = key_wait();
+        free_to_type = n == 0;
+        int k = key_poll();
+        if (k < 0) {
+            if (n || !submitted[0]) { task_sleep(1); continue; }
+            strlcpy(line, submitted, LINE);
+            submitted[0] = 0;
+            n = strlen(line);
+            puts(line);
+            k = '\n';
+        }
         if (k == '\n') { putc('\n'); break; }
         if (k == '\b') { if (n) { line[--n] = 0; putc('\b'); } }
         else if (k == '\t') complete(line, &n);
@@ -180,6 +198,7 @@ static void read_line(char *line) {
         else if (k >= 32 && k < 127 && n < LINE - 12) { line[n++] = k; line[n] = 0; putc(k); }
     }
     line[n] = 0;
+    free_to_type = false;
 }
 
 /* Runs a line. False if there is no such command. */

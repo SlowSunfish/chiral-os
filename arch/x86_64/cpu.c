@@ -92,7 +92,7 @@ struct frame *interrupt_dispatch(struct frame *f) {
     if (irq >= 8) outb(0xA0, 0x20);
     outb(0x20, 0x20);                       /* "handled, send me the next one" */
     if (irq == 0) return schedule(f, true);
-    if (irq == 1) keyboard_irq();
+    if (irq == 1 || irq == 12) ps2_irq();
     return f;
 }
 
@@ -110,10 +110,11 @@ void cpu_init(void) {
     outb(0x21, 32);   outb(0xA1, 40);
     outb(0x21, 4);    outb(0xA1, 2);
     outb(0x21, 1);    outb(0xA1, 1);
-    outb(0x21, 0xFC); outb(0xA1, 0xFF);     /* listen to timer and keyboard only */
+    outb(0x21, 0xF8); outb(0xA1, 0xEF);     /* listen to timer, keyboard and mouse only */
 
     u32 divisor = 1193182 / HZ;
     outb(0x43, 0x36); outb(0x40, divisor & 0xFF); outb(0x40, divisor >> 8);
+    ps2_start();
     bool apic = apic_start();
     __asm__ volatile("sti");
 
@@ -121,7 +122,7 @@ void cpu_init(void) {
     while (ticks == before && cpu_cycles() - start < 400000000) {}
     if (ticks != before) return;
     if (!apic || !boot_cycles_per_second()) panic("This computer has no timer that we can use");
-    outb(0x21, 0xFD);
+    outb(0x21, 0xF9);
     apic_timer();
 }
 

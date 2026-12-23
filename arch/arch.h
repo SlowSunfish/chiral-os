@@ -51,6 +51,13 @@ struct datetime clock_read(void);
 /* What arch code calls in return */
 struct frame *schedule(struct frame *f, bool timer_tick);
 void key_push(int key);
+/* A key by its number: 1-83 are where they were on the first PCs. */
+enum { K_ENTER = 28, K_CTRL = 29, K_SHIFT_LEFT = 42, K_SLASH = 53, K_SHIFT_RIGHT = 54, K_CAPS = 58,
+       K_HOME = 102, K_UP = 103, K_LEFT = 105, K_RIGHT = 106, K_END = 107, K_DOWN = 108, K_DELETE = 111 };
+void key_event(int key, bool down);
+/* From apps/desktop.c, which may have been left out: see kernel/gfx.c */
+void pointer_moved(int dx, int dy, bool down);
+void pointer_at(int x, int y, bool down);
 __attribute__((noreturn)) void crash_screen(const char *title, const char *const *names,
                                             const u64 *values, int count, u64 pc);
 
