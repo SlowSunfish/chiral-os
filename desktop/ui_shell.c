@@ -858,7 +858,7 @@ void shell_look(int slot, struct rect from) {
     fs_lock();
     strlcpy(look_name, files[slot].name, MAX_NAME);
     size_t n = least(files[slot].size, sizeof look_text - 1);
-    if (n) memcpy(look_text, fs_data(&files[slot]), n);
+    if (n && !fs_read(&files[slot], 0, look_text, n)) n = 0;
     look_text[n] = 0;
     for (size_t i = 0; i < n; i++) if (!look_text[i]) { strlcpy(look_text, "This file is not text.", sizeof look_text); break; }
     fs_unlock();

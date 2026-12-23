@@ -39,6 +39,7 @@ static void edit(const char *name) {
     fs_lock();
     struct file *f = fs_find(name);
     int n = f ? (int)f->size : 0, cur = 0, top = 0;
+    if (n > MAX_FILE_SIZE) { fs_unlock(); kfree(b); puts("edit: that file is too big to edit (32 KB at most)\n"); return; }
     if (n) memcpy(b, fs_data(f), n);
     fs_unlock();
     const char *msg = f ? "" : "(new file)";

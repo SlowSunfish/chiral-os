@@ -80,7 +80,7 @@ static bool todo_read(void) {
     int n = 0;
     fs_lock();
     struct file *f = fs_find(TODO);
-    if (f) {
+    if (f && f->size <= MAX_FILE_SIZE) {
         const char *t = (const char *)fs_data(f);
         for (u32 i = 0; i < f->size; i++) now = now * 33 + t[i];
         if (now != sum) for (u32 i = 0; i < f->size && n < TODO_MAX; ) {

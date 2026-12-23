@@ -109,6 +109,7 @@ static void cmd_cat(char *a) {
     struct file *f = fs_find(a);
     if (!f) { fs_unlock(); error("cat", "no such file"); return; }
     const u8 *d = fs_data(f);
+    if (f->size && !d) { fs_unlock(); error("cat", "it is too big to show"); return; }
     for (u32 i = 0; i < f->size; i++) putc(d[i] == '\n' || d[i] >= 32 ? d[i] : '.');
     if (f->size && d[f->size - 1] != '\n') putc('\n');
     fs_unlock();

@@ -162,10 +162,12 @@ static void do_job(int slot) {
         fs_lock();
         struct file *f = fs_find((char *)j->data);
         size_t n = f ? f->size : 0;
-        u8 *copy = kmalloc(n + 1);
+        bool big = n > MAX_FILE_SIZE;
+        u8 *copy = big ? NULL : kmalloc(n + 1);
         if (copy) memcpy(copy, f ? fs_data(f) : NULL, n);
         fs_unlock();
         if (!f) reply_error(j, "no such file there");
+        else if (big) reply_error(j, "Link cannot send files over 32 KB yet");
         else if (!copy) reply_error(j, "out of memory");
         else reply(j, false, copy, n);
         kfree(copy);
@@ -498,6 +500,7 @@ void link_remote(char *line) {
 const char *link_send_file(u32 peer, const char *file, bool replace) {
     fs_lock();
     struct file *f = fs_find(file);
+    if (f && f->size > MAX_FILE_SIZE) { fs_unlock(); return "Link cannot send files over 32 KB yet"; }
     size_t name = f ? strlen(file) : 0, n = f ? 1 + name + 1 + f->size : 0;
     u8 *m = n ? kmalloc(n) : NULL;
     if (m) { m[0] = replace; memcpy(m + 1, file, name + 1); memcpy(m + 2 + name, fs_data(f), f->size); }

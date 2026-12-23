@@ -1,17 +1,20 @@
 """Make a disk image, or update one. Files saved in the image are kept.
-Usage: mkfs.py IMAGE [--boot BOOT.BIN --kernel KERNEL.BIN --efi BOOTX64.EFI] [DRIVER.drv ...]
+Usage: mkfs.py IMAGE [--boot BOOT.BIN --kernel KERNEL.BIN --efi BOOTX64.EFI] [FILE ...]
+FILE can be a driver, a program, or anything else you want on the disk.
 
   sector 0        boot.asm for older PCs, and the partition table
   sectors 1-      the rest of boot.asm, then the kernel
   sector 2048-    our own file system (see kernel/fs.c)
   sector 8192-    a small FAT32 partition, the only kind that UEFI can read,
-                  holding EFI/BOOT/BOOTX64.EFI for modern PCs"""
+                  holding EFI/BOOT/BOOTX64.EFI for modern PCs
+  sector 81920-   big files, each in one piece"""
 import argparse, os, struct
 
 HEADER, DIRECTORY, CONTENTS, SECTORS, FILES = 2048, 2049, 2057, 64, 64      # as in kernel/fs.c
 KERNEL = 8                                                                  # as in boot.asm
 EFI_START, CLUSTERS, FAT_SECTORS, RESERVED = 8192, 66000, 516, 32           # under 65,525 clusters it is not FAT32
 EFI_SIZE = RESERVED + 2 * FAT_SECTORS + CLUSTERS
+BIG, END = 81920, 524288                                                    # up to 256 MB in all
 
 def fat_partition(program):
     """A FAT32 partition with just \\EFI\\BOOT\\BOOTX64.EFI in it, up to its last used byte."""
@@ -39,7 +42,7 @@ for name in 'boot', 'kernel', 'efi': a.add_argument('--' + name)
 a = a.parse_args()
 read = lambda path: open(path, 'rb').read()
 if not os.path.exists(a.image): open(a.image, 'wb').close()
-size = (EFI_START + EFI_SIZE if a.efi else EFI_START) * 512
+size = END * 512
 if os.path.getsize(a.image) < size: os.truncate(a.image, size)
 with open(a.image, 'r+b') as f:
     def put(sector, data): f.seek(sector * 512); f.write(data)
@@ -48,20 +51,28 @@ with open(a.image, 'r+b') as f:
         assert len(boot) == KERNEL * 512 and KERNEL * 512 + len(kernel) <= HEADER * 512
         assert not any(boot[440:510]), 'boot.asm leaves no room for the partition table'
         part = lambda active, kind, start, count: struct.pack('<B3sB3sII', active, b'\xFE\xFF\xFF', kind, b'\xFE\xFF\xFF', start, count)
-        boot[446:478] = part(0x80, 0x7F, HEADER, EFI_START - HEADER) + part(0, 0xEF, EFI_START, EFI_SIZE)
+        boot[446:494] = part(0x80, 0x7F, HEADER, EFI_START - HEADER) + part(0, 0xEF, EFI_START, EFI_SIZE) + part(0, 0x7F, BIG, END - BIG)
         boot[440:444] = b'CHRL'
         put(0, boot); put(KERNEL, kernel); put(EFI_START, fat_partition(read(a.efi)))
     f.seek(HEADER * 512)
     if f.read(8) != b'OSFILES2': put(HEADER, b'OSFILES2'.ljust(9 * 512, b'\0'))
+    put(HEADER, b''); f.seek(HEADER * 512 + 504); f.write(struct.pack('<I', max(END, os.path.getsize(a.image) // 512)))
     f.seek(DIRECTORY * 512)
     entries = [bytearray(f.read(64)) for _ in range(FILES)]
     for path in a.drivers:
         name, data = os.path.basename(path).encode(), read(path)
-        assert len(name) < 32 and len(data) <= SECTORS * 512, path
+        assert len(name) < 32, path
         used = [i for i, e in enumerate(entries) if e[36]]
         same = [i for i in used if entries[i][:32].rstrip(b'\0') == name]
         # New drivers go at the end, out of the way of the person's own files.
         slot = same[0] if same else max(i for i in range(FILES) if i not in used)
-        entries[slot] = bytearray(struct.pack('<32sII24x', name, len(data), 1))
-        put(CONTENTS + slot * SECTORS, data.ljust((len(data) + 511) // 512 * 512, b'\0'))
+        entries[slot] = bytearray(64)
+        first, need = 0, (len(data) + 511) // 512
+        if len(data) > SECTORS * 512:           # the first gap that fits
+            first = BIG
+            for at, count in sorted((struct.unpack_from('<I', e, 40)[0], (struct.unpack_from('<I', e, 32)[0] + 511) // 512) for e in entries if e[36]):
+                if at and at < first + need: first = max(first, (at + count + 7) // 8 * 8)
+            assert first + need <= END, 'the disk is full'
+        entries[slot] = bytearray(struct.pack('<32sIII20x', name, len(data), 1, first))
+        put(first or CONTENTS + slot * SECTORS, data.ljust(need * 512, b'\0'))
     put(DIRECTORY, b''.join(entries))

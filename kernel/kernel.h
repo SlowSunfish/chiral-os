@@ -3,7 +3,7 @@
 #include <stdarg.h>
 
 #define OS_NAME    "Chiral OS"
-#define OS_VERSION "0.6"
+#define OS_VERSION "0.7"
 
 /* --- string.c ------------------------------------------------------------ */
 void *memset(void *d, int c, size_t n);
@@ -58,7 +58,7 @@ bool key_cancel(void);          /* was Ctrl+C pressed? (for long commands in the
 
 /* --- task.c -------------------------------------------------------------- */
 #define HZ 100                  /* timer ticks per second */
-#define MAX_TASKS 24
+#define MAX_TASKS 64
 enum task_state { T_FREE, T_READY, T_SLEEPING, T_DEAD };
 struct task {
     int id;
@@ -71,6 +71,10 @@ struct task {
     int arg;
     struct capture *out;        /* if set, what this task prints goes here, not on screen */
     bool protected;             /* cannot be stopped with kill */
+    struct program *prog;       /* if it belongs to one: see program.c */
+    struct thread *thread;
+    u64 waits_for;              /* an address in its memory; 0 = nothing */
+    u64 clear_at;               /* where to write 0 when it ends */
 };
 struct capture { char *text; size_t used, size; };
 extern struct task tasks[MAX_TASKS];
@@ -79,6 +83,11 @@ void tasks_init(void);
 int  task_spawn(const char *name, void (*entry)(int), int arg);
 bool task_kill(int id);
 void task_sleep(u64 n_ticks);
+__attribute__((noreturn)) void task_end(void);
+/* A thread of a program: starts at pc, or as a copy of the one in from. */
+int  task_adopt(const char *name, struct program *p, struct thread *t, const struct frame *from, u64 pc, u64 sp);
+void program_switch(struct task *to, void *stack_top);      /* [interrupts off] about to run this one */
+void program_kill(struct program *p);
 int  task_count(void);
 struct task *task_current(void);
 int  task_spawn_protected(const char *name, void (*entry)(int), int arg);
@@ -86,14 +95,19 @@ int  task_spawn_protected(const char *name, void (*entry)(int), int arg);
 /* --- fs.c ---------------------------------------------------------------- */
 #define MAX_FILES 64
 #define MAX_NAME  32
-#define MAX_FILE_SIZE 32768
+#define MAX_FILE_SIZE 32768     /* of the small ones, kept in memory. Bigger ones stay on the disk */
+#define MAX_BIG_FILE (1u << 30)
 struct file { char name[MAX_NAME]; u32 size, used;  /* used: 0 no, 1 yes, 2 in the trash */
-     u8 reserved[24]; };
+     u32 first;                 /* a big one's first sector; 0 for small ones */
+     u8 reserved[20]; };
 extern struct file files[MAX_FILES];
 void fs_init(void);
 bool fs_on_disk(void);
 struct file *fs_find(const char *name);
+/* All of it. A big one is fetched and kept until fs_unlock; NULL if it does not fit in memory (8 MB at most). */
 const u8 *fs_data(const struct file *f);
+bool fs_read(const struct file *f, u32 at, void *to, u32 n);     /* just a part; no need for it to fit in memory */
+extern u8 fs_busy[MAX_FILES];   /* how many running programs use it. Such a file cannot be changed. */
 /* Tasks share the files, so hold this lock while you use what fs_find and
  * fs_data return. fs_write and fs_remove take it by themselves. */
 void fs_lock(void);

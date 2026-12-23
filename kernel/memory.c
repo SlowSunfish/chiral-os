@@ -7,6 +7,7 @@
 #define MAX_PAGES (4UL * 1024 * 1024 * 1024 / PAGE)     /* we use memory below 4 GB for now */
 static u8 *bitmap;                                      /* 1 = in use */
 static u64 end_page, first_page, total_pages, free_pages;
+static u64 lowest;                                      /* every page below this is in use */
 extern char __kernel_start[], __kernel_end[];
 
 static bool used(u64 p) { return bitmap[p / 8] & (1 << p % 8); }
@@ -15,7 +16,9 @@ static void mark(u64 p, bool u) { if (u) bitmap[p / 8] |= 1 << p % 8; else bitma
 void *pages_alloc(size_t count) {
     u64 f = lock(), run = 0;
     void *result = NULL;
-    for (u64 p = first_page; count && p < end_page; p++) {
+    if (lowest < first_page) lowest = first_page;
+    while (lowest < end_page && used(lowest)) lowest++;
+    for (u64 p = lowest; count && p < end_page; p++) {
         run = used(p) ? 0 : run + 1;
         if (run < count) continue;
         u64 first = p + 1 - count;
@@ -32,6 +35,7 @@ void pages_free(void *ptr, size_t count) {
     for (u64 p = (u64)ptr / PAGE; count--; p++) {
         if (!used(p)) panic("pages_free: page was already free");
         mark(p, false);
+        if (p < lowest) lowest = p;
         free_pages++;
     }
     unlock(f);

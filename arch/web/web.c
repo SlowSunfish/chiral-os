@@ -85,8 +85,9 @@ PAGE_CALLS("picture") u64 web_picture(int force) {
 
 /* --- Everything else ------------------------------------------------------------ */
 void debug_putc(char c) { host_log(c); }
-bool disk_read(u32 sector, void *buf) { return host_disk(sector, buf, 0); }
-bool disk_write(u32 sector, const void *buf) { return host_disk(sector, (void *)buf, 1); }
+static bool disk(u32 sector, u8 *buf, u32 n, int write) { for (; n; n--, sector++, buf += 512) if (!host_disk(sector, buf, write)) return false; return true; }
+bool disk_read(u32 sector, void *buf, u32 count) { return disk(sector, buf, count, 0); }
+bool disk_write(u32 sector, const void *buf, u32 count) { return disk(sector, (u8 *)buf, count, 1); }
 struct datetime clock_read(void) { return (struct datetime){ host_clock(0), host_clock(1), host_clock(2), host_clock(3), host_clock(4), host_clock(5) }; }
 void arch_devices(void (*found)(const struct device *d)) { (void)found; }
 void drivers_init(void) {}

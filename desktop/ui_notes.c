@@ -84,7 +84,7 @@ static bool load(const char *file) {
     save();
     fs_lock();
     struct file *f = fs_find(file);
-    const char *e = !f ? "It is not there any more" : NULL;
+    const char *e = !f ? "It is not there any more" : f->size > MAX_FILE_SIZE ? "Notes can be 32 KB at most" : NULL;
     for (u32 i = 0; f && i < f->size && !e; i++) { u8 c = fs_data(f)[i]; if (c != '\n' && c != '\t' && (c < 32 || c > 126)) e = "It is not a text file"; }
     if (!e) { n = f->size; if (n) memcpy(text, fs_data(f), n); strlcpy(name, file, MAX_NAME); }
     fs_unlock();

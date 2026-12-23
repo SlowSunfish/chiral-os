@@ -71,7 +71,7 @@ static bool marked(const char *url) {
     bool yes = false;
     fs_lock();
     struct file *f = fs_find(MARKS);
-    if (f) for (const char *p = (const char *)fs_data(f), *e = p + f->size; mark_line(&p, e, title, u); ) yes |= !strcmp(u, url);
+    if (f && f->size <= MAX_FILE_SIZE) for (const char *p = (const char *)fs_data(f), *e = p + f->size; mark_line(&p, e, title, u); ) yes |= !strcmp(u, url);
     fs_unlock();
     return yes;
 }
@@ -80,7 +80,7 @@ static void mark(struct tab *t) {
     size_t n = 0;
     fs_lock();
     struct file *f = fs_find(MARKS);
-    if (f) for (const char *p = (const char *)fs_data(f), *e = p + f->size; mark_line(&p, e, title, u); )
+    if (f && f->size <= MAX_FILE_SIZE) for (const char *p = (const char *)fs_data(f), *e = p + f->size; mark_line(&p, e, title, u); )
         if (strcmp(u, t->url) && n + strlen(title) + strlen(u) + 4 < sizeof b) n += ksnprintf(b + n, sizeof b - n, "%s\t%s\n", title, u);
     fs_unlock();
     if (!t->starred && n + strlen(t->title) + strlen(t->url) + 4 < sizeof b) n += ksnprintf(b + n, sizeof b - n, "%s\t%s\n", t->title[0] ? t->title : t->url, t->url);
@@ -94,7 +94,7 @@ static void start_page(void) {
     int n = 0;
     fs_lock();
     struct file *f = fs_find(MARKS);
-    if (f) for (const char *p = (const char *)fs_data(f), *e = p + f->size; mark_line(&p, e, title, url); ) if (url[0]) { if (!n++) put("<h3>Bookmarks</h3><ul>"); put("<li><a href=\""); put_safe(url); put("\">"); put_safe(title); put("</a>"); }
+    if (f && f->size <= MAX_FILE_SIZE) for (const char *p = (const char *)fs_data(f), *e = p + f->size; mark_line(&p, e, title, url); ) if (url[0]) { if (!n++) put("<h3>Bookmarks</h3><ul>"); put("<li><a href=\""); put_safe(url); put("\">"); put_safe(title); put("</a>"); }
     if (n) put("</ul>");
     n = 0;
     for (int i = 0; i < MAX_FILES; i++) {
@@ -213,7 +213,7 @@ static void load(struct tab *t, const char *url) {
         fs_lock();
         struct file *f = fs_find(name);
         bool ok = f && room_for(t, f->size);
-        if (ok) { if (f->size) memcpy(t->source, fs_data(f), f->size); t->source_n = f->size; }
+        if (ok) { ok = fs_read(f, 0, t->source, f->size); t->source_n = f->size; }
         fs_unlock();
         if (!ok) { own_page(t, NULL, NULL, f ? "Not enough memory" : "There is no file with that name"); return; }
         t->plain = !ends(name, ".html") && !ends(name, ".htm"); t->secure = false;
@@ -245,7 +245,7 @@ static void arrived(struct tab *t) {
     if (!html && !has(f->type, "text/") && !has(f->type, "application/json") && !has(f->type, "application/xml") && !has(f->type, "application/rss") && !has(f->type, "application/atom") && !has(f->type, "application/javascript") && f->type[0]) {
         const char *name = t->url; for (const char *p = t->url; *p; p++) if (*p == '/' && p[1]) name = p + 1;
         static char file[MAX_NAME], why[96]; strlcpy(file, name, sizeof file);
-        const char *e = f->n > MAX_FILE_SIZE ? "Files in Chiral can be 32 KB at most" : fs_write(file, f->data, f->n);
+        const char *e = fs_write(file, f->data, f->n);
         ksnprintf(why, sizeof why, e ? "This is not a page, and it could not be saved. %s" : "This is not a page, so it was saved in Files", e);
         fetch_free(f);
         own_page(t, NULL, NULL, why);
@@ -772,7 +772,7 @@ static bool pictures(struct tab *t) {
         if (has(u, "file:")) {
             fs_lock();
             struct file *f = fs_find(u + 5);
-            s->state = f && f->size && picture_load(&s->p, fs_data(f), f->size, least(p->width, S(900))) ? 2 : 3;
+            s->state = f && f->size && fs_data(f) && picture_load(&s->p, fs_data(f), f->size, least(p->width, S(900))) ? 2 : 3;
             fs_unlock();
             new = true;
             break;
