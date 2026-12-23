@@ -16,7 +16,7 @@ def symbol(arch, name):
     return int(re.search(r'([0-9a-f]+) \w ' + name + '\n', out).group(1), 16)
 
 class VM:
-    def __init__(self, arch, image=None, memory=128, cable=None, mac=1, rng=False, direct=None):
+    def __init__(self, arch, image=None, memory=128, cable=None, mac=1, rng=False, direct=None, extra=()):
         self.arch, self.cells = arch, symbol(arch, 'screen_cells')
         self.dir = tempfile.mkdtemp(dir=TMP)
         mon, ser = os.path.join(self.dir, 'mon'), os.path.join(self.dir, 'ser')
@@ -31,7 +31,7 @@ class VM:
         if cable or direct: args += ['-netdev', 'socket,id=n,' + (direct or f'connect=127.0.0.1:{cable}'), '-device', f'virtio-net-{bus},netdev=n,mac=52:54:00:00:00:{mac:02x}']
         else: args += ['-nic', 'none']
         self.started = time.time()
-        self.p = subprocess.Popen(args + ['-m', str(memory), '-display', 'none', '-monitor', f'unix:{mon},server,nowait'])
+        self.p = subprocess.Popen(args + [*extra] + ['-m', str(memory), '-display', 'none', '-monitor', f'unix:{mon},server,nowait'])
         self.s = self.connect(mon)
         self.reply()
         self.output = b''
@@ -71,6 +71,8 @@ class VM:
         self.cmd(f'pmemsave {self.cells} 4000 "{f}"')
         d = open(f, 'rb').read()[::2].decode('cp437')
         return [d[i * 80:i * 80 + 80].rstrip() for i in range(25)]
+    def number(self, name):               # read a variable inside the kernel
+        m = re.search(r': 0x([0-9a-f]+)', self.cmd(f'xp /1wx {symbol(self.arch, name)}')); return int(m[1], 16)
     def wait(self, text, seconds=10):
         end = time.time() + seconds
         while time.time() < end:

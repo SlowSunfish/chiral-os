@@ -1,6 +1,6 @@
 # Chiral OS 0.3
 
-A small operating system for two kinds of computers, built from the same code. With **Chiral Link**, those computers work together as one. No Linux inside, and no outside libraries.
+A small operating system for two kinds of computers, built from the same code. With **Chiral Link**, those computers work together as one. No Linux inside, and no outside libraries. The one borrowed part is the lettering, the free [Spleen](https://github.com/fcambus/spleen) font.
 
 Named after chirality: a molecule and its mirror image have the same parts, but no turning or sliding makes them match. The goal is one OS that runs on both sides of the mirror, PCs and Macs.
 

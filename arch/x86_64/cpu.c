@@ -115,20 +115,3 @@ bool cpu_random(u64 *out) {
     return false;
 }
 void cpu_sync_code(void *start, size_t n) { (void)start; (void)n; }    /* PCs notice by themselves */
-
-/* --- Memory ---------------------------------------------------------------- */
-const void *bios_memory_map;                /* set by entry.asm */
-
-void arch_memory(void (*add)(u64, u64, bool)) {
-    struct entry { u64 base, length; u32 type, extra; } __attribute__((packed));
-    u32 count = *(const u32 *)bios_memory_map;
-    const struct entry *e = (const void *)((const u8 *)bios_memory_map + 8);
-    for (u32 i = 0; i < count; i++) add(e[i].base, e[i].length, e[i].type == 1);
-
-    /* Leave page 0 unmapped, so following a NULL pointer crashes loudly instead
-     * of quietly reading garbage. The first 2 MB need 4 KB pages for that. */
-    static u64 low_table[512] __attribute__((aligned(4096)));
-    for (u64 i = 0; i < 512; i++) low_table[i] = i ? i * 4096 | 3 : 0;
-    *(volatile u64 *)0x72000 = (u64)low_table | 3;      /* PAGE_TABLES + 0x2000 in boot.asm */
-    __asm__ volatile("mov %%cr3,%%rax; mov %%rax,%%cr3" ::: "rax", "memory");
-}

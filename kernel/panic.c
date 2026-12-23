@@ -1,5 +1,5 @@
 /* When something goes badly wrong: stop, and show what happened. */
-#include "kernel.h"
+#include "gfx.h"
 
 static void log(const char *s) { while (*s) debug_putc(*s++); }
 
@@ -23,7 +23,7 @@ void crash_screen(const char *title, const char *const *names, const u64 *values
         log(line); log("\r\n");
     }
     text_at(18, 6, "Restart the computer to continue.", a);
-    display_flush();
+    if (gfx_on) gfx_show_text(); else display_flush();
     cpu_halt();
 }
 void panic(const char *why) { crash_screen(why, NULL, NULL, 0, 0); }

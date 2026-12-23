@@ -78,6 +78,9 @@ def test(arch):
     vm.type('crash illegal\n'); vm.wait('Invalid instruction'); check('invalid instruction is caught')
     vm.quit(); vm = start(arch, image)
     vm.type('shutdown\n'); vm.p.wait(10); check('shutdown turns the machine off')
+    if arch == 'x86_64':
+        vm = start(arch, image, extra=['-vga', 'cirrus']); vm.run('calc 6*7', '\n42')
+        check('falls back to text on a card without our graphics mode', vm.number('gfx_on') & 255 == 0); vm.quit()
     if True:
         # A disk without our header must never be written to.
         other = os.path.join(TMP, 'other.img'); shutil.copy(image, other)

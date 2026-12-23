@@ -4,19 +4,28 @@
 ; there to 64-bit mode:
 ;
 ;   stage 1  (sector 0)     load stage 2 from disk
-;   stage 2  (sectors 1-4)  read the memory map, load the kernel,
+;   stage 2  (sectors 1-7)  read the memory map, load the kernel,
 ;                           16-bit -> 32-bit -> 64-bit, jump to the kernel
 ;
 ; Memory while booting:
-;   0x05000  memory map from the BIOS (count, then 24-byte entries)
+;   0x05000  struct boot_info for the kernel (see boot.h)
 ;   0x07C00  this file
+;   0x09000  scratch space for asking about graphics
 ;   0x10000  kernel, as read from disk (the BIOS cannot reach above 1 MB)
 ;   0x70000  page tables
 ;   0x100000 kernel's final home (1 MB)
 ; ============================================================================
-%define STAGE2_SECTORS 4
+%define STAGE2_SECTORS 7
 %define KERNEL_LBA     (1 + STAGE2_SECTORS)
-%define MEMMAP         0x5000
+%define INFO           0x5000       ; struct boot_info
+%define INFO_RANGES    INFO + 4
+%define INFO_PIXELS    INFO + 8
+%define INFO_WIDTH     INFO + 16
+%define INFO_HEIGHT    INFO + 20
+%define INFO_PITCH     INFO + 24
+%define INFO_SWAPPED   INFO + 28
+%define INFO_RANGE     INFO + 40
+%define VBE            0x9000
 %define KERNEL_TEMP    0x10000
 %define KERNEL_FINAL   0x100000
 %define PAGE_TABLES    0x70000
@@ -101,10 +110,16 @@ stage2:
     mov si, msg_cpu
     jz fail
 
+    mov di, INFO
+    mov cx, 20
+    xor ax, ax
+    rep stosw
+    mov dword [INFO], 0x4C524843
+
     ; Ask the BIOS which memory is usable (int 15h, EAX=E820h).
     xor ebx, ebx
     xor bp, bp
-    mov di, MEMMAP + 8
+    mov di, INFO_RANGE
 .e820:
     mov eax, 0xE820
     mov edx, 0x534D4150         ; "SMAP"
@@ -121,7 +136,7 @@ stage2:
     jnz .e820
 .e820_done:
     movzx eax, bp
-    mov [MEMMAP], eax
+    mov [INFO_RANGES], eax
     test ax, ax
     mov si, msg_mem
     jz fail
@@ -150,6 +165,54 @@ stage2:
     add [dap.segment], ax
     test cx, cx
     jnz .load
+
+    ; Ask for a graphics mode: 1024x768 with 32 bits for each pixel, which every
+    ; screen can show. If there is none, stay in text mode.
+    mov di, VBE
+    mov dword [di], 0x32454256  ; "VBE2"
+    mov ax, 0x4F00
+    int 0x10
+    cmp ax, 0x004F
+    jne .no_graphics
+    mov si, [VBE + 14]          ; the list of modes, at FS:SI
+    mov fs, [VBE + 16]
+.mode:
+    mov cx, [fs:si]
+    add si, 2
+    cmp cx, 0xFFFF
+    je .no_graphics
+    push si
+    push cx
+    mov ax, 0x4F01
+    mov di, VBE + 512
+    int 0x10
+    pop cx
+    pop si
+    cmp ax, 0x004F
+    jne .mode
+    test byte [VBE + 512], 0x80 ; can we reach its pixels directly?
+    jz .mode
+    cmp word [VBE + 512 + 18], 1024
+    jne .mode
+    cmp word [VBE + 512 + 20], 768
+    jne .mode
+    cmp byte [VBE + 512 + 25], 32
+    jne .mode
+    mov bx, cx
+    or bx, 0x4000
+    mov ax, 0x4F02
+    int 0x10
+    cmp ax, 0x004F
+    jne .no_graphics
+    mov eax, [VBE + 512 + 40]
+    mov [INFO_PIXELS], eax
+    mov word [INFO_WIDTH], 1024
+    mov word [INFO_HEIGHT], 768
+    mov ax, [VBE + 512 + 16]
+    mov [INFO_PITCH], ax
+    cmp byte [VBE + 512 + 32], 0    ; red in the lowest byte?
+    sete [INFO_SWAPPED]
+.no_graphics:
 
     ; Open address line A20, so that memory above 1 MB is reachable.
     mov ax, 0x2401
@@ -231,7 +294,7 @@ long_mode:
     xor eax, eax
     mov fs, ax
     mov gs, ax
-    mov edi, MEMMAP             ; first argument of kmain
+    mov edi, INFO               ; first argument of kmain
     mov eax, KERNEL_FINAL
     jmp rax
 

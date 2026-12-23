@@ -1,6 +1,6 @@
 /* The screen is a grid of 80x25 cells. We keep our own copy and hand every
  * change to the display driver, so this file works on any computer. */
-#include "kernel.h"
+#include "gfx.h"
 
 u16 screen_cells[ROWS * COLS];
 static int row = 1, col, cursor_row, cursor_col;
@@ -10,11 +10,12 @@ static u8 color = ATTR(LGRAY, BLACK);
 void put_at(int r, int c, char ch, u8 attr) {
     if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
     screen_cells[r * COLS + c] = (u16)(attr << 8 | (u8)ch);
-    display_cell(r, c, ch, attr);
+    if (gfx_on) gfx_cell_changed(r, c); else display_cell(r, c, ch, attr);
 }
 void text_at(int r, int c, const char *s, u8 attr) { while (*s) put_at(r, c++, *s++, attr); }
-void cursor_at(int r, int c) { cursor_row = r; cursor_col = c; display_cursor(r, c, cursor_on); }
-void cursor_show(bool on) { cursor_on = on; display_cursor(cursor_row, cursor_col, on); }
+static void show_cursor(void) { (gfx_on ? gfx_cursor : display_cursor)(cursor_row, cursor_col, cursor_on); }
+void cursor_at(int r, int c) { cursor_row = r; cursor_col = c; show_cursor(); }
+void cursor_show(bool on) { cursor_on = on; show_cursor(); }
 
 void screen_clear(void) {
     u64 f = lock();
@@ -25,6 +26,7 @@ void screen_clear(void) {
 }
 void screen_init(void) {
     display_init();
+    gfx_start();
     for (int c = 0; c < COLS; c++) put_at(0, c, ' ', color);
     cursor_show(true);
     screen_clear();

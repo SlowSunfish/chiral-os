@@ -38,3 +38,4 @@ void virtio_set(u64 b, enum virtio_reg r, u32 v) {
 }
 u8 virtio_config(u64 b, int offset) { return *(volatile u8 *)(b + 0x100 + offset); }
 void virtio_queue_size(u64 b, u32 size) { REG(b + 0x38) = size; }
+bool arch_framebuffer(struct screen_info *out) { (void)out; return false; }     /* not yet */

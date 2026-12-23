@@ -74,3 +74,7 @@ void virtio_queue_size(u64 base, u32 size); /* some buses let us choose it */
 
 bool cpu_random(u64 *out);                  /* a hardware random number, if the CPU can */
 void cpu_sync_code(void *start, size_t n);  /* we wrote instructions there; make them runnable */
+
+/* A screen made of pixels, if there is one. May be asked again later. */
+struct screen_info { u32 *pixels; int width, height, pitch; bool swapped; };
+bool arch_framebuffer(struct screen_info *out);

@@ -1,18 +1,32 @@
 ; The first kernel code to run, and the low-level part of interrupts.
 bits 64
-extern kmain, interrupt_dispatch, bios_memory_map, __bss_start, __bss_end
+extern kmain, boot_early, interrupt_dispatch, __bss_start, __bss_end
 global _start, isr_table
 
 section .text.start
 _start:
+    cli
     mov rsp, boot_stack_top
-    mov r12, rdi                ; keep the memory map's address
+    lgdt [gdt_pointer]          ; our own segments; the startup code's may be overwritten
+    push 0x08
+    push .segments
+    retfq
+.segments:
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    xor eax, eax
+    mov fs, ax
+    mov gs, ax
+    mov r12, rdi                ; keep the address of struct boot_info
     mov rdi, __bss_start        ; C expects zeroed globals; nobody else does it
     mov rcx, __bss_end
     sub rcx, rdi
     xor eax, eax
     rep stosb
-    mov [bios_memory_map], r12
+    mov rdi, r12
+    call boot_early
     call kmain
 .hang:
     hlt
@@ -78,6 +92,15 @@ isr_common:
     iretq
 
 section .rodata
+align 8
+gdt:
+    dq 0
+    dq 0x00AF9A000000FFFF       ; 0x08: 64-bit code
+    dq 0x00CF92000000FFFF       ; 0x10: data
+gdt_pointer:
+    dw $ - gdt - 1
+    dq gdt
+align 8
 isr_table:
 %assign i 0
 %rep 49

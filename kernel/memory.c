@@ -100,9 +100,11 @@ struct mem_stats memory_stats(void) {
                                kernel, heap_size, heap_used };
 }
 
-/* arch_memory is asked three times: to find the end of memory, then so
+/* arch_memory is asked four times: to find the end of memory, then a
+ * place for our own bitmap, then so
  * usable ranges can free pages, and last so reserved ranges win any overlap. */
-static enum { MEASURE, FREE, RESERVE } pass;
+static enum { MEASURE, PLACE, FREE, RESERVE } pass;
+static u64 bitmap_pages;
 static void add_range(u64 base, u64 length, bool usable) {
     if (usable == (pass == RESERVE)) return;
     u64 from = base, to = base + length;
@@ -111,18 +113,20 @@ static void add_range(u64 base, u64 length, bool usable) {
     if (to > MAX_PAGES) to = MAX_PAGES;
     if (pass == MEASURE) { if (from < to && to > end_page) end_page = to; return; }
     if (from < first_page) from = first_page;
+    if (pass == PLACE) { if (!bitmap && from + bitmap_pages <= to) bitmap = (u8 *)(from * PAGE); return; }
     for (u64 p = from; p < to && p < end_page; p++) mark(p, !usable);
 }
 void memory_init(void) {
     arch_memory(add_range);
-    bitmap = (u8 *)(((u64)__kernel_end + PAGE - 1) & ~(PAGE - 1));  /* right after the kernel */
-    u64 bitmap_pages = (end_page / 8 + PAGE) / PAGE;
+    first_page = ((u64)__kernel_end + PAGE - 1) / PAGE;
+    bitmap_pages = (end_page / 8 + PAGE) / PAGE;
+    pass = PLACE;   arch_memory(add_range);
+    if (!bitmap) panic("No room to keep track of memory");
     memset(bitmap, 0xFF, bitmap_pages * PAGE);          /* nothing is free until we say so */
-    first_page = (u64)bitmap / PAGE;
     pass = FREE;    arch_memory(add_range);
     pass = RESERVE; arch_memory(add_range);
     for (u64 p = first_page; p < end_page; p++) free_pages += !used(p);
     total_pages = free_pages;
     if (free_pages < 256) panic("Not enough memory");
-    for (u64 i = 0; i < bitmap_pages; i++) { mark(first_page + i, true); free_pages--; }
+    for (u64 i = 0; i < bitmap_pages; i++) { mark((u64)bitmap / PAGE + i, true); free_pages--; }
 }

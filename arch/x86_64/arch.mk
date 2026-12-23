@@ -16,5 +16,5 @@ $(OUT)/boot.bin: arch/x86_64/boot.asm $(OUT)/kernel.bin
 $(OS): $(OUT)/boot.bin $(OUT)/kernel.bin $(DRV) $(wildcard build/*/*.drv) tools/mkfs.py
 	@python3 tools/mkfs.py $@ $(DRV) $(filter-out $(DRV),$(wildcard build/*/*.drv))
 	@dd if=$(OUT)/boot.bin of=$@ conv=notrunc status=none
-	@dd if=$(OUT)/kernel.bin of=$@ bs=512 seek=5 conv=notrunc status=none
+	@dd if=$(OUT)/kernel.bin of=$@ bs=512 seek=8 conv=notrunc status=none
 	@touch $@
