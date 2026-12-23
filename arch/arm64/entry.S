@@ -40,7 +40,7 @@ hang:
 vectors:                            // the CPU jumps to a fixed slot for each kind of event
     ENTRY 2; ENTRY 2; ENTRY 2; ENTRY 2      // from the wrong stack: never
     ENTRY 0; ENTRY 1; ENTRY 2; ENTRY 2      // from the kernel: exception, interrupt
-    ENTRY 2; ENTRY 2; ENTRY 2; ENTRY 2      // from user programs: later
+    ENTRY 3; ENTRY 1; ENTRY 2; ENTRY 2      // from programs
     ENTRY 2; ENTRY 2; ENTRY 2; ENTRY 2
 
 save_and_dispatch:
@@ -90,6 +90,43 @@ save_and_dispatch:
     ldp x0, x1, [sp]
     add sp, sp, #288
     eret
+
+// Decimals: 32 registers of 16 bytes, which only programs use.
+.arch_extension fp
+.arch_extension simd
+.global fp_save, fp_load
+.macro ALL_FP op
+    \op q0, q1, [x0]
+    \op q2, q3, [x0, #32]
+    \op q4, q5, [x0, #64]
+    \op q6, q7, [x0, #96]
+    \op q8, q9, [x0, #128]
+    \op q10, q11, [x0, #160]
+    \op q12, q13, [x0, #192]
+    \op q14, q15, [x0, #224]
+    \op q16, q17, [x0, #256]
+    \op q18, q19, [x0, #288]
+    \op q20, q21, [x0, #320]
+    \op q22, q23, [x0, #352]
+    \op q24, q25, [x0, #384]
+    \op q26, q27, [x0, #416]
+    \op q28, q29, [x0, #448]
+    \op q30, q31, [x0, #480]
+.endm
+fp_save:
+    ALL_FP stp
+    mrs x1, fpcr
+    mrs x2, fpsr
+    str x1, [x0, #512]
+    str x2, [x0, #520]
+    ret
+fp_load:
+    ALL_FP ldp
+    ldr x1, [x0, #512]
+    ldr x2, [x0, #520]
+    msr fpcr, x1
+    msr fpsr, x2
+    ret
 
 .bss
 .balign 16

@@ -2,26 +2,40 @@
  * image of arch/x86_64/cpu.c: same jobs, entirely different hardware. */
 #include "arm.h"
 
-struct frame { u64 x[31], pc, status, kind, cause, address; };     /* see entry.S */
-_Static_assert(sizeof(struct frame) == 288, "entry.S depends on this size");
 
 #define TIMER_IRQ 27
 #define UART_IRQ  33
 static u64 interval, next_tick;
 
+static const char *title_of(u64 cause);
 static void crash(struct frame *f) {
     static const char *const names[] = { "pc", "sp", "cause", "addr", "x0", "x1", "x2", "x3", "x19", "x20", "x29", "x30" };
     u64 v[] = { f->pc, (u64)(f + 1), f->cause, f->address, f->x[0], f->x[1], f->x[2], f->x[3], f->x[19], f->x[20], f->x[29], f->x[30] };
-    const char *title = "Unknown exception";
-    switch (f->cause >> 26) {
-    case 0x00: title = "Invalid instruction"; break;
-    case 0x21: case 0x25: title = "Page fault (bad memory address)"; break;
-    case 0x22: case 0x26: title = "Misaligned access"; break;
-    }
-    crash_screen(title, names, v, 12, f->pc);
+    crash_screen(title_of(f->cause), names, v, 12, f->pc);
 }
 
-struct frame *interrupt_dispatch(struct frame *f) {
+static const char *title_of(u64 cause) {
+    switch (cause >> 26) {
+    case 0x00: return "Invalid instruction";
+    case 0x20: case 0x21: case 0x24: case 0x25: return "Page fault (bad memory address)";
+    case 0x22: case 0x26: return "Misaligned access";
+    }
+    return "Unknown exception";
+}
+static struct frame *dispatch(struct frame *f) {
+    bool program = !(f->status & 15);
+    u32 class = f->cause >> 26;
+    if (f->kind == 3 && class == 0x15) { interrupts_on(); program_call(f); lock(); return f; }
+    if (f->kind == 3 || (f->kind == 0 && class == 0x25)) {
+        bool fault = class == 0x20 || class == 0x24 || class == 0x25, fixed = false;
+        if (fault && f->address >= USER_START && f->address < USER_END) {
+            if (!(f->status & 1 << 7)) interrupts_on();
+            fixed = program_fault(f->address, class != 0x20 && f->cause & 1 << 6 && !(f->cause & 1 << 8), class == 0x20);
+            lock();
+        }
+        if (fixed) return f;
+        if (program || (fault && f->address >= USER_START && f->address < USER_END && program_here())) { interrupts_on(); program_crash(title_of(f->cause), f->pc, fault ? f->address : 0); }
+    }
     if (f->kind == 0 && f->cause >> 26 == 0x15) return schedule(f, false);  /* cpu_yield */
     if (f->kind != 1) crash(f);
     u32 irq = REG(GIC_CPU + 0x0C);              /* which one? */
@@ -47,7 +61,14 @@ static void gic_enable(int irq) {
     if (irq >= 32) ((volatile u8 *)(GIC_DIST + 0x800))[irq] = 1;            /* send to core 0 */
     REG(GIC_DIST + 0x100 + irq / 32 * 4) = 1u << irq % 32;
 }
+struct frame *interrupt_dispatch(struct frame *f) {
+    struct frame *next = dispatch(f);
+    if (next == f && !(f->status & 15)) program_check();
+    return next;
+}
 void cpu_init(void) {
+    WRITE_SYS(cpacr_el1, 3 << 20);              /* programs may use decimals */
+    WRITE_SYS(cntkctl_el1, 2);                  /* and look at the clock */
     REG(GIC_DIST) = 1;
     REG(GIC_CPU + 4) = 0xFF;
     REG(GIC_CPU) = 1;
@@ -99,18 +120,19 @@ void cpu_reboot(void)   { psci(0x84000009); }
 /* --- Memory ----------------------------------------------------------------
  * Map every address to itself: devices uncached, RAM cached. Everything below
  * the first device stays unmapped, so a NULL pointer crashes loudly. */
+static u64 level1[512] __attribute__((aligned(4096)));         /* 1 GB per entry */
+u64 *arch_tables(void) { return level1; }
 void mmu_init(void) {
-    static u64 level1[512] __attribute__((aligned(4096)));     /* 1 GB per entry */
     static u64 level2[512] __attribute__((aligned(4096)));     /* 2 MB per entry */
     const u64 used = 1 << 10, shared = 3 << 8, no_execute = 3UL << 53, ram = 0 << 2, device = 1 << 2;
     for (u64 i = 0x08000000 >> 21; i < 512; i++) level2[i] = i << 21 | used | no_execute | device | 1;
     level1[0] = (u64)level2 | 3;
-    for (u64 i = 1; i < 4; i++) level1[i] = i << 30 | used | shared | ram | 1;
+    for (u64 i = 1; i < 4; i++) level1[i] = i << 30 | used | shared | ram | 1UL << 54 | 1;
     WRITE_SYS(mair_el1, 0x04FF);                /* type 0: cached RAM, type 1: device */
     WRITE_SYS(tcr_el1, 25 | 1 << 8 | 1 << 10 | 3 << 12 | 1 << 23 | 1UL << 32);
     WRITE_SYS(ttbr0_el1, level1);
     __asm__ volatile("dsb ish; tlbi vmalle1; dsb ish; isb");
-    WRITE_SYS(sctlr_el1, READ_SYS(sctlr_el1) | 1 << 0 | 1 << 2 | 1 << 12);
+    WRITE_SYS(sctlr_el1, READ_SYS(sctlr_el1) | 1 << 0 | 1 << 2 | 1 << 12 | 1 << 14 | 1 << 15 | 1 << 23 | 1 << 26);     /* 14, 15, 26: programs may clear and sync the cache */
     __asm__ volatile("isb");
 }
 

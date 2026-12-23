@@ -71,6 +71,8 @@ test:
 	python3 tests/test.py
 	python3 tests/net_test.py
 	python3 tests/browser_test.py
+	python3 tests/program_test.py
+	python3 tests/js_test.py
 	python3 tests/link_test.py
 web:                    # chiralos-web.html: runs in a browser. Needs clang, lld, and npm i -g binaryen
 	sh arch/web/build.sh

@@ -10,3 +10,5 @@
 #define WRITE_SYS(name, v) __asm__ volatile("msr " #name ", %0" :: "r"((u64)(v)))
 void uart_irq(void);
 void uart_listen(void);
+struct frame { u64 x[31], pc, status, kind, cause, address; };     /* see entry.S */
+_Static_assert(sizeof(struct frame) == 288, "entry.S depends on this size");

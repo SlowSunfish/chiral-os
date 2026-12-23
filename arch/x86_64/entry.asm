@@ -1,7 +1,8 @@
 ; The first kernel code to run, and the low-level part of interrupts.
 bits 64
+default abs
 extern kmain, boot_early, interrupt_dispatch, __bss_start, __bss_end
-global _start, isr_table
+global _start, isr_table, gdt, kernel_stack, syscall_entry
 
 section .text.start
 _start:
@@ -52,6 +53,18 @@ isr%1:
 %assign i i+1
 %endrep
 
+; A program asks the kernel for something. The CPU changes almost nothing, not
+; even the stack, so we build by hand what an interrupt would have left.
+syscall_entry:
+    mov [user_stack], rsp
+    mov rsp, [kernel_stack]
+    push 0x1B
+    push qword [user_stack]
+    push r11
+    push 0x23
+    push rcx
+    push 0
+    push 128
 isr_common:
     push rax
     push rbx
@@ -92,15 +105,19 @@ isr_common:
     add rsp, 16                 ; drop the number and the error code
     iretq
 
-section .rodata
+section .data
 align 8
 gdt:
     dq 0
     dq 0x00AF9A000000FFFF       ; 0x08: 64-bit code
     dq 0x00CF92000000FFFF       ; 0x10: data
+    dq 0x00CFF2000000FFFF       ; 0x18: data for programs
+    dq 0x00AFFA000000FFFF       ; 0x20: code for programs
+    dq 0, 0                     ; 0x28: filled in by user.c
 gdt_pointer:
     dw $ - gdt - 1
     dq gdt
+section .rodata
 align 8
 isr_table:
 %assign i 0
@@ -111,6 +128,8 @@ isr_table:
 
 section .bss
 align 16
+user_stack: resq 1
+kernel_stack: resq 1
 boot_stack: resb 16384
 global boot_stack
 boot_stack_top:

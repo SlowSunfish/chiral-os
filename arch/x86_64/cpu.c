@@ -6,12 +6,8 @@ struct idt_entry { u16 low; u16 selector; u8 ist, type; u16 mid; u32 high, zero;
 static struct idt_entry idt[256];
 extern u64 isr_table[];
 
-struct frame {                  /* what isr_common leaves on the stack */
-    u64 r15, r14, r13, r12, r11, r10, r9, r8, rbp, rdi, rsi, rdx, rcx, rbx, rax;
-    u64 number, error;
-    u64 rip, cs, rflags, rsp, ss;
-};
 #define YIELD_VECTOR 48
+#define CALL_VECTOR  128        /* entry.asm: syscall_entry */
 #define APIC_TIMER   49
 #define APIC_NOTHING 63
 
@@ -73,8 +69,21 @@ static const char *const exception_names[32] = {
     [21] = "Control protection error" };
 
 /* Called by isr_common for every interrupt. Returns the stack to resume. */
-struct frame *interrupt_dispatch(struct frame *f) {
+static struct frame *dispatch(struct frame *f) {
+    if (f->number == CALL_VECTOR) { interrupts_on(); program_call(f); lock(); return f; }
     if (f->number < 32) {
+        u64 address = 0;
+        if (f->number == 14) {
+            __asm__ volatile("mov %%cr2,%0" : "=r"(address));
+            if (address >= USER_START && address < USER_END) {
+                u64 was = f->rflags & 0x200;
+                if (was) interrupts_on();
+                bool fixed = program_fault(address, f->error & 2, f->error & 16);
+                lock();
+                if (fixed) return f;
+            }
+        }
+        if (f->cs & 3 || (address >= USER_START && address < USER_END && program_here())) { interrupts_on(); program_crash(exception_names[f->number] ? exception_names[f->number] : "Unknown exception", f->rip, address); }
         const char *n = exception_names[f->number];
         crash(n ? n : "Unknown exception", f);
     }
@@ -96,7 +105,14 @@ struct frame *interrupt_dispatch(struct frame *f) {
     return f;
 }
 
+struct frame *interrupt_dispatch(struct frame *f) {
+    struct frame *next = dispatch(f);
+    if (next == f && f->cs & 3) program_check();
+    return next;
+}
+
 void cpu_init(void) {
+    programs_init();
     for (int i = 0; i < 64; i++) {
         u64 a = isr_table[i];
         idt[i] = (struct idt_entry){ (u16)a, 0x08, 0, 0x8E, (u16)(a >> 16), (u32)(a >> 32), 0 };

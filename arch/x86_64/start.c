@@ -52,3 +52,4 @@ bool arch_framebuffer(struct screen_info *out) {
     *out = (struct screen_info){ (u32 *)boot.pixels, boot.width, boot.height, boot.pitch / 4, boot.swapped };
     return true;
 }
+u64 *start_tables(void) { return top; }

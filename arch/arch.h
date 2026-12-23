@@ -55,11 +55,57 @@ void display_cursor(int row, int col, bool visible);
 void display_flush(void);                   /* make sure everything drawn is visible */
 void display_start(void);                   /* called once tasks can run */
 void debug_putc(char c);                    /* a side channel for logs, if there is one */
-bool disk_read(u32 sector, void *buf);
-bool disk_write(u32 sector, const void *buf);
+bool disk_read(u32 sector, void *buf, u32 count);
+bool disk_write(u32 sector, const void *buf, u32 count);
 struct datetime clock_read(void);
 
+/* --- Programs ---------------------------------------------------------------
+ * A program runs with fewer rights than the kernel, in a map of memory of its
+ * own: a tree of tables that says where each 4 KB page really is. An entry
+ * without PTE_ON means nothing to the CPU, so what it holds is up to us. */
+struct frame;
+#define PTE_ON 1UL
+#ifdef __x86_64__
+#define USER_START   0x100000000000UL
+#define USER_END     0x200000000000UL
+#define TABLE_SHIFT  39
+#define TABLE_FLAGS  7UL
+#define PTE_SEEN     (1UL << 5)             /* the CPU sets it when the page is used */
+#define PTE_OWN      (1UL << 9)             /* ours: what is in it exists nowhere else */
+#define PTE_WHERE    0x000FFFFFFFFFF000UL
+static inline u64 pte_make(void *page, bool w, bool x) { return (u64)page | PTE_ON | 4 | PTE_SEEN | (w ? 2 : 0) | (x ? 0 : 1UL << 63); }
+static inline bool pte_writable(u64 e) { return e & 2; }
+#else
+#define USER_START   0x1000000000UL
+#define USER_END     0x7000000000UL
+#define TABLE_SHIFT  30
+#define TABLE_FLAGS  3UL
+#define PTE_SEEN     (1UL << 10)
+#define PTE_OWN      (1UL << 55)
+#define PTE_WHERE    0x0000FFFFFFFFF000UL
+static inline u64 pte_make(void *page, bool w, bool x) { return (u64)page | 3 | 1 << 6 | (w ? 0 : 1 << 7) | 3 << 8 | PTE_SEEN | 1 << 11 | 1UL << 53 | (x ? 0 : 1UL << 54); }
+static inline bool pte_writable(u64 e) { return !(e & 1 << 7); }
+#endif
+u64  *arch_tables(void);                    /* the kernel's own tree, whose part is the same in every program's */
+void  arch_use_tables(u64 *top);
+void  arch_forget(u64 address);             /* its entry changed; the CPU may remember the old one */
+struct thread { u8 fp[544] __attribute__((aligned(16))); u64 tls, sp; };    /* what the kernel itself never touches */
+void  arch_thread_init(struct thread *t);
+void  arch_switch(struct thread *from, struct thread *to, void *stack_top);     /* [interrupts off] either may be NULL */
+void  program_tls(u64 value);               /* the running thread's own data is there now */
+struct frame *frame_user(void *stack_top, u64 pc, u64 sp);
+struct frame *frame_copy(void *stack_top, const struct frame *f, u64 sp);
+u64   frame_call(const struct frame *f, u64 args[6]);       /* which system call, and with what */
+void  frame_answer(struct frame *f, u64 value);
+u64   frame_pc(const struct frame *f);
+void  interrupts_on(void);
+
 /* What arch code calls in return */
+bool program_here(void);                    /* is the current task part of a program? */
+bool program_fault(u64 address, bool write, bool execute);  /* true: fixed, carry on */
+void program_call(struct frame *f);
+__attribute__((noreturn)) void program_crash(const char *why, u64 pc, u64 address);
+void program_check(void);                   /* before going back to a program: should it stop? */
 struct frame *schedule(struct frame *f, bool timer_tick);
 void key_push(int key);
 /* A key by its number: 1-83 are where they were on the first PCs. */

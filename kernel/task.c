@@ -36,6 +36,9 @@ struct frame *schedule(struct frame *f, bool timer_tick) {
         if (t->state == T_READY && i != 1 && pick < 0) pick = i;
     }
     current = &tasks[pick < 0 ? 1 : pick];              /* nobody is ready: idle */
+#ifndef __wasm__
+    if (current->thread) program_switch(current, current->stack + STACK_PAGES * PAGE);
+#endif
     return current->frame;
 }
 
@@ -47,12 +50,15 @@ void task_sleep(u64 n) {
     unlock(f);
 }
 
-static void task_start(void) {
-    current->entry(current->arg);
+void task_end(void) {
     lock();
     current->state = T_DEAD;
     cpu_yield();
     __builtin_unreachable();
+}
+static void task_start(void) {
+    current->entry(current->arg);
+    task_end();
 }
 
 static bool setup(struct task *t, int id, const char *name, void (*entry)(int), int arg) {
@@ -81,9 +87,28 @@ int task_spawn_protected(const char *name, void (*entry)(int), int arg) {
     unlock(f);
     return id;
 }
+#ifndef __wasm__
+int task_adopt(const char *name, struct program *p, struct thread *th, const struct frame *from, u64 pc, u64 sp) {
+    u64 f = lock();
+    int id = -1;
+    for (int i = 2; i < MAX_TASKS && id < 0; i++) {
+        struct task *t = &tasks[i];
+        if (t->state != T_FREE || !setup(t, next_id, name, NULL, 0)) continue;
+        void *top = t->stack + STACK_PAGES * PAGE;
+        t->frame = from ? frame_copy(top, from, sp) : frame_user(top, pc, sp);
+        t->prog = p; t->thread = th; t->out = current->out;
+        id = next_id++;
+    }
+    unlock(f);
+    return id;
+}
+#endif
 bool task_kill(int id) {
     u64 f = lock();
     bool ok = false;
+#ifndef __wasm__
+    for (int i = 2; i < MAX_TASKS; i++) if (tasks[i].id == id && tasks[i].prog && tasks[i].state != T_DEAD && tasks[i].state != T_FREE) { program_kill(tasks[i].prog); unlock(f); return true; }
+#endif
     for (int i = 2; i < MAX_TASKS; i++)
         if (tasks[i].id == id && !tasks[i].protected && (tasks[i].state == T_READY || tasks[i].state == T_SLEEPING)) {
             tasks[i].state = T_DEAD;
