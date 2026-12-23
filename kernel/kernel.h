@@ -3,7 +3,7 @@
 #include <stdarg.h>
 
 #define OS_NAME    "Chiral OS"
-#define OS_VERSION "0.3"
+#define OS_VERSION "0.4"
 
 /* --- string.c ------------------------------------------------------------ */
 void *memset(void *d, int c, size_t n);

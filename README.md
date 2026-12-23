@@ -1,14 +1,16 @@
-# Chiral OS 0.3
+# Chiral OS 0.4
 
-A small operating system for two kinds of computers, built from the same code. With **Chiral Link**, those computers work together as one. No Linux inside, and no outside libraries. The one borrowed part is the lettering, the free [Spleen](https://github.com/fcambus/spleen) font.
+A small operating system with its own desktop, for two kinds of computers, built from the same code. With **Chiral Link**, those computers work together as one. No Linux inside, and no outside libraries. The one borrowed part is the lettering, the free [Spleen](https://github.com/fcambus/spleen) font.
+
+![The Chiral OS desktop](docs/desktop.png)
 
 Named after chirality: a molecule and its mirror image have the same parts, but no turning or sliding makes them match. The goal is one OS that runs on both sides of the mirror, PCs and Macs.
 
 ## Try Chiral Link on Windows
 
-Save `chiralos-0.3.zip` to Downloads and paste this into PowerShell. It installs the QEMU emulator if you don't have it, then opens two Chiral computers joined by a virtual cable:
+Save `chiralos-0.4.zip` to Downloads and paste this into PowerShell. It installs the QEMU emulator if you don't have it, then opens two Chiral computers joined by a virtual cable:
 
-    $q="$env:ProgramFiles\qemu\qemu-system-x86_64.exe"; if(!(Test-Path $q)){winget install -e --id SoftwareFreedomConservancy.QEMU}; $d="$HOME\Downloads\chiralos-0.3"; if(!(Test-Path $d)){Expand-Archive "$d.zip" "$HOME\Downloads"}; if(!(Test-Path "$d\chiralos-pc2.img")){Copy-Item "$d\chiralos-pc.img" "$d\chiralos-pc2.img"}; $o="-m 128 -rtc base=localtime -device virtio-rng-pci -device virtio-net-pci,netdev=n,mac=52:54:00:00:00:0"; Start-Process $q "${o}1 -netdev socket,id=n,listen=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc.img`""; Start-Sleep 2; Start-Process $q "${o}2 -netdev socket,id=n,connect=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc2.img`""
+    $q="$env:ProgramFiles\qemu\qemu-system-x86_64.exe"; if(!(Test-Path $q)){winget install -e --id SoftwareFreedomConservancy.QEMU}; $d="$HOME\Downloads\chiralos-0.4"; if(!(Test-Path $d)){Expand-Archive "$d.zip" "$HOME\Downloads"}; if(!(Test-Path "$d\chiralos-pc2.img")){Copy-Item "$d\chiralos-pc.img" "$d\chiralos-pc2.img"}; $o="-m 128 -rtc base=localtime -device virtio-rng-pci -device virtio-net-pci,netdev=n,mac=52:54:00:00:00:0"; Start-Process $q "${o}1 -netdev socket,id=n,listen=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc.img`""; Start-Sleep 2; Start-Process $q "${o}2 -netdev socket,id=n,connect=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc2.img`""
 
 1. In the first window: `link key`. It shows a secret code.
 2. In the second window: type that same `link key XXXX-XXXX-XXXX-XXXX`.
@@ -16,6 +18,14 @@ Save `chiralos-0.3.zip` to Downloads and paste this into PowerShell. It installs
 4. In the second: `link name right`, then `link on`.
 
 They find each other in about a second. Link stays on after a restart until you say `link off`.
+
+## The desktop
+
+Drag windows by their titles, close them with the x, and open them from the taskbar. **Files** opens a file in the editor when you click it. **System** shows memory, CPU, and linked computers. What you type always goes to the terminal.
+
+QEMU grabs your mouse when you click in its window. Press **Ctrl+Alt+G** to get it back.
+
+`desktop off` leaves only the text and frees the desktop's memory. `desktop on` brings it back.
 
 ## What Link does
 
@@ -46,10 +56,22 @@ They find each other in about a second. Link stays on after a restart until you 
 
 Then `make run` in one terminal and `make run ARCH=arm64` in another. The ARM one starts without its `random` driver. Link them, type `drivers get` on it, and it gets the driver from the PC. The tests also need `python-cryptography`. `make run UEFI=1` starts the PC version the way a modern PC does.
 
+The ARM one opens in a window too. Add `TEXT=1` to run it inside the terminal instead.
+
+## On a real computer
+
+**Nobody has tried this yet.** `chiralos-pc.img` is made to start from a USB stick, on older PCs (BIOS) and modern ones (UEFI). It runs from the stick and installs nothing.
+
+- Writing the image to a stick **erases that stick**. Use a tool that lets you pick it by name, such as balenaEtcher or Rufus, and check twice.
+- On a modern PC, turn off Secure Boot first.
+- There are no USB drivers yet, so a USB keyboard or mouse probably won't work. A laptop's own keyboard might.
+- Files are kept in memory only, and Link won't work, because it has no driver for real network cards.
+- Chiral writes only to a disk that already has its own header, so it should leave your computer's drive alone. It is still young: don't try it on a computer that holds the only copy of something.
+
 ## The four rules
 
-1. **Load only what this computer needs.** Some drivers are now separate files, loaded only if the hardware is there.
-2. **Keep the core tiny.** `make APPS="edit calc"` builds without the other apps.
+1. **Load only what this computer needs.** Some drivers are separate files, loaded only if the hardware is there.
+2. **Keep the core tiny.** `make APPS="edit calc"` builds without the desktop and the other apps.
 3. **Nothing runs in the background** unless you turned it on or can see it. Link is off until `link on`.
 4. **There is a hard limit:** 128 KB for the kernel, 64 MB of memory, 3 seconds to start.
 
@@ -59,8 +81,8 @@ Then `make run` in one terminal and `make run ARCH=arm64` in another. The ARM on
 |---|---|
 | `kernel/` | the shared core. `link.c` is Chiral Link, and starts with how it works |
 | `drivers/` | drivers both kinds of computer share. `loadable/` holds the separate ones |
-| `apps/` | optional programs |
-| `arch/` | **the mirror line** (`arch.h`), and the code for each kind of computer |
+| `apps/` | optional programs. `desktop.c` is the desktop |
+| `arch/` | **the mirror line** (`arch.h`), and the code for each kind of computer. `x86_64/uefi/` starts modern PCs |
 | `tests/` | `make test` runs everything, including attacks on Link |
 
 To add a command, create `apps/hello.c` and add `hello` to `APPS` in the Makefile:
@@ -77,13 +99,13 @@ To add a command, create `apps/hello.c` and add `hello` to `APPS` in the Makefil
 - The ARM version runs on QEMU's `virt` computer, not on a Mac.
 - Link works on one cable or local network, not across the internet. Up to 8 other computers.
 - Files are up to 32 KB, 64 of them, with no folders. **Files saved in version 0.2 don't carry over.**
-- Text only: no graphics, mouse, sound, or USB. One CPU core.
+- No sound or USB. One CPU core. 3D graphics are far away.
 - Programs are part of the kernel, so a bug in one can crash everything.
 
 ## Roadmap
 
-1. ~~Run on ARM~~, ~~loadable drivers~~, ~~Chiral Link~~
-2. UEFI startup and graphics
-3. USB, NVMe, and a real wired network card, so Link works between real computers
+1. ~~Run on ARM~~, ~~loadable drivers~~, ~~Chiral Link~~, ~~UEFI and graphics~~
+2. A first test on a real computer
+3. USB, NVMe, and a real wired network card, so everything works there
 4. Programs that can crash without taking the OS down
 5. Apple silicon Macs, building on what the Asahi Linux project has documented
