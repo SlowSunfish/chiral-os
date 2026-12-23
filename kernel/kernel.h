@@ -119,10 +119,18 @@ struct command { const char *name, *usage, *help; void (*run)(char *arg); bool l
 #define COMMAND(name, usage, help, run)       COMMAND_(name, usage, help, run, false)
 /* For commands that need this computer's own screen and keyboard. */
 #define LOCAL_COMMAND(name, usage, help, run) COMMAND_(name, usage, help, run, true)
+#ifdef __wasm__                     /* its linker cannot collect them, so each one signs itself up */
+extern struct command commands_start[];
+extern int commands_n;
+#define commands_end (commands_start + commands_n)
+#define COMMAND_(name, usage, help, run, local) \
+    __attribute__((constructor)) static void sign_up_##name(void) { commands_start[commands_n++] = (struct command){ #name, usage, help, run, local }; }
+#else
 #define COMMAND_(name, usage, help, run, local) \
     static const struct command command_##name \
     __attribute__((used, section(".commands." #name), aligned(8))) = { #name, usage, help, run, local }
 extern const struct command commands_start[], commands_end[];
+#endif
 void error(const char *what, const char *why);
 char *split(char *s);           /* cuts off the first word; returns the rest */
 

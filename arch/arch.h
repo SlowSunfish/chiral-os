@@ -11,6 +11,10 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t
 #define ARCH_NAME "x86_64"
 static inline u64 lock(void) { u64 f; __asm__ volatile("pushfq; popq %0; cli" : "=r"(f) :: "memory"); return f; }
 static inline void unlock(u64 f) { __asm__ volatile("pushq %0; popfq" :: "r"(f) : "memory", "cc"); }
+#elif defined __wasm__                      /* a web page: nothing can interrupt us */
+#define ARCH_NAME "web"
+static inline u64 lock(void) { return 0; }
+static inline void unlock(u64 f) { (void)f; }
 #else
 #define ARCH_NAME "arm64"
 static inline u64 lock(void) { u64 f; __asm__ volatile("mrs %0, daif; msr daifset, #2" : "=r"(f) :: "memory"); return f; }
@@ -33,6 +37,13 @@ __attribute__((noreturn)) void cpu_halt(void);
 void cpu_poweroff(void);                    /* these two return only if they fail */
 void cpu_reboot(void);
 struct frame *frame_create(void *stack_top, void (*entry)(void));
+
+/* Long loops call this. Only computers that cannot interrupt us need it. */
+#ifdef __wasm__
+#define breathe() cpu_yield()
+#else
+#define breathe() ((void)0)
+#endif
 
 /* Memory: call add() for each range, usable or reserved */
 void arch_memory(void (*add)(u64 base, u64 length, bool usable));

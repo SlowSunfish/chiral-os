@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Chiral OS</title>
+<meta name="claude:search" content="Chiral OS, a small homemade operating system, running in the browser as WebAssembly. Use its desktop with a taskbar, start menu, files, notes and widgets, or open a second computer beside it and link the two. An emulator-like demo of an operating system.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#0b0f1f;--ink:#eef0f6;--dim:#9aa3b8;--blue:#4b7bff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;overflow:hidden}
+#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 10px}
+#bar p{margin:0 auto 0 0;color:var(--dim);font-size:14px}
+button{min-height:36px;padding:0 14px;border:0;border-radius:6px;background:#252936;color:inherit;font:inherit;cursor:pointer}
+button:hover{background:#333849}button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(pointer:coarse){button{min-height:44px}}
+#room{flex:1;min-height:0;display:flex;gap:8px;background:#000}
+.computer{position:relative;flex:1;display:grid;place-items:center;min-height:0}
+canvas{display:block;max-width:100%;max-height:100%;cursor:none;touch-action:none;outline:0}
+.off{position:absolute;inset:auto 0 24px;display:grid;gap:10px;justify-items:center;text-align:center}
+.off p{margin:0;padding:6px 14px;border-radius:6px;background:#000c}
+.off button{background:var(--blue)}
+[hidden]{display:none!important}
+@media(max-aspect-ratio:1/1){#room{flex-direction:column}}
+</style></head><body>
+<div id="bar"><p id="say">Starting Chiral OS</p>
+<button id="two">Add a second computer</button><button id="full">Full screen</button><button id="erase">Erase and restart</button></div>
+<main id="room"></main>
+<script>
+/*COMPUTER*/
+</script>
+<script>
+{
+  const wasm = "/*WASM*/";
+  const room = document.getElementById('room'), say = document.getElementById('say'), $ = id => document.getElementById(id);
+  const cable = [], seats = [];
+  let compiled, focused = 0;
+
+  // The disk lives in this browser, so files are still there after a reload.
+  const shelf = new Promise(done => { try { const r = indexedDB.open('chiral-os', 1); r.onupgradeneeded = () => r.result.createObjectStore('disks'); r.onsuccess = () => done(r.result); r.onerror = () => done(null); } catch { done(null); } });
+  const readDisk = async i => { const db = await shelf; return db && new Promise(done => { try { const r = db.transaction('disks').objectStore('disks').get(i); r.onsuccess = () => done(r.result || null); r.onerror = () => done(null); } catch { done(null); } }); };
+  const writeDisk = async (i, disk) => { const db = await shelf; try { const s = db?.transaction('disks', 'readwrite').objectStore('disks'); if (disk) s?.put(disk, i); else s?.delete(i); } catch {} };
+
+  async function turnOn(i) {
+    const seat = seats[i];
+    seat.pc?.unplug();
+    seat.box.querySelector('.off').hidden = true;
+    const box = seat.box.getBoundingClientRect(), dots = devicePixelRatio || 1;
+    let w = Math.round(box.width * dots), h = Math.round(box.height * dots);
+    const up = Math.max(1, 1024 / w, 640 / h), down = Math.min(1, 2560 / w, 1600 / h);
+    w = Math.floor(w * (up > 1 ? up : down)); h = Math.floor(h * (up > 1 ? up : down));
+    w = Math.min(w, 2560); h = Math.min(h, 1600);
+    const c = seat.canvas;
+    c.width = w; c.height = h;
+    const room = Math.min(box.width / w, box.height / h);
+    c.style.width = w * room + 'px'; c.style.height = h * room + 'px';
+    let timer;
+    const pc = new ChiralComputer({ module: compiled, width: w, height: h, disk: await readDisk(i), cable,
+      saveDisk: d => { clearTimeout(timer); timer = setTimeout(() => writeDisk(i, d), 400); },
+      stopped: (why, error) => { if (why === 2) { setTimeout(() => turnOn(i), 300); return; }
+        if (error && why === 0) console.error(error);
+        const off = seat.box.querySelector('.off'); off.hidden = false; off.querySelector('p').textContent = why === 1 ? 'It is off.' : 'It crashed. Your saved files are safe.'; } });
+    await pc.start();
+    seat.pc = pc;
+  }
+  function addSeat() {
+    const i = seats.length, box = document.createElement('div');
+    box.className = 'computer';
+    box.innerHTML = '<canvas tabindex="0"></canvas><div class="off" hidden><p></p><button>Start again</button></div>';
+    room.append(box);
+    const canvas = box.querySelector('canvas'), seat = { box, canvas, draw: canvas.getContext('2d', { alpha: false }) };
+    canvas.setAttribute('aria-label', 'Screen of computer ' + (i + 1));
+    seats.push(seat);
+    box.querySelector('button').onclick = () => turnOn(i);
+    const at = e => { const r = canvas.getBoundingClientRect(), b = (e.buttons & 1) | (e.buttons & 2); seat.pc?.mouse(Math.max(0, Math.min(canvas.width - 1, Math.floor((e.clientX - r.left) * canvas.width / r.width))), Math.max(0, Math.min(canvas.height - 1, Math.floor((e.clientY - r.top) * canvas.height / r.height))), b); };
+    canvas.addEventListener('pointerdown', e => { focused = i; canvas.focus(); try { canvas.setPointerCapture(e.pointerId); } catch {} at(e); e.preventDefault(); });
+    for (const t of ['pointermove', 'pointerup', 'pointercancel']) canvas.addEventListener(t, at);
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    let turned = 0;
+    canvas.addEventListener('wheel', e => { turned += e.deltaMode ? e.deltaY * 33 : e.deltaY; const n = Math.trunc(turned / 60); if (n) { turned -= n * 60; seat.pc?.wheel(Math.max(-5, Math.min(5, n))); } e.preventDefault(); }, { passive: false });
+    return seat;
+  }
+  const held = new Set();
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'BUTTON' || e.code === 'F5' || e.code === 'F11' || e.code === 'F12') return;
+    const pc = seats[focused]?.pc;
+    if (pc && e.key.length === 1 && e.key > ' ' && e.key <= '~' && !e.ctrlKey && !e.metaKey && (!e.altKey || e.getModifierState('AltGraph'))) { pc.letter(e.key); e.preventDefault(); return; }
+    if (pc?.key(e.code, true)) { held.add(e.code); e.preventDefault(); }
+  });
+  addEventListener('keyup', e => { if (held.delete(e.code)) { seats[focused]?.pc?.key(e.code, false); e.preventDefault(); } });
+  addEventListener('blur', () => { for (const k of held) seats[focused]?.pc?.key(k, false); held.clear(); });
+
+  const loop = () => {
+    for (const s of seats) if (s.pc?.x) { s.pc.step(seats.length > 1 ? 9 : 14); const p = s.pc.picture(); if (p) s.draw.putImageData(p, 0, 0); }
+    requestAnimationFrame(loop);
+  };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  async function join() {                 // the same code typed on both, as a person would
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(16));
+    const code = [...r].map((v, i) => (i && i % 4 === 0 ? '-' : '') + letters[v % 32]).join('');
+    await wait(2500);
+    for (const line of ['link off', 'link key ' + code, 'link name ', 'link on']) {
+      seats.forEach((s, i) => s.pc.type(line + (line.endsWith('name ') ? ['left', 'right'][i] : '') + '\n'));
+      await wait(1500);
+    }
+    say.textContent = 'Linked. Drag a file off the right edge of one, and it lands on the other.';
+  }
+  $('two').onclick = async e => {
+    e.target.disabled = true;
+    addSeat();
+    await turnOn(0); await turnOn(1);
+    say.textContent = 'Linking the two computers';
+    join();
+  };
+  $('full').onclick = async () => {
+    try { await document.documentElement.requestFullscreen(); await navigator.keyboard?.lock?.(); } catch { say.textContent = 'Full screen is blocked here. Open this page in its own tab.'; }
+    seats[focused].canvas.focus();
+  };
+  let sure = 0;
+  $('erase').onclick = async e => {
+    if (Date.now() - sure > 4000) { sure = Date.now(); e.target.textContent = 'Click again to erase all files'; setTimeout(() => { e.target.textContent = 'Erase and restart'; }, 4000); return; }
+    sure = 0; e.target.textContent = 'Erase and restart';
+    for (let i = 0; i < seats.length; i++) { seats[i].pc?.unplug(); await writeDisk(i, null); await turnOn(i); }
+  };
+  (async () => {
+    try {
+      compiled = await WebAssembly.compile(Uint8Array.from(atob(wasm), c => c.charCodeAt(0)));
+      addSeat();
+      await turnOn(0);
+      say.textContent = 'Click inside to use it. Ctrl+Space opens the start menu.';
+      loop();
+    } catch (e) { console.error(e); say.textContent = 'This browser could not start it: ' + e.message; }
+  })();
+}
+</script></body></html>

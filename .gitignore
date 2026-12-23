@@ -2,3 +2,4 @@ build/
 *.img
 *.elf
 __pycache__/
+chiralos-web.html

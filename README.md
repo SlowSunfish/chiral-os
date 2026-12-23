@@ -6,6 +6,12 @@ A small operating system with its own desktop, for two kinds of computers, built
 
 Named after chirality: a molecule and its mirror image have the same parts, but no turning or sliding makes them match. The goal is one OS that runs on both sides of the mirror, PCs and Macs.
 
+## Try it in a browser
+
+`make web` builds `chiralos-web.html`: the same kernel, desktop, and apps as WebAssembly, in one file you open in a browser. Nothing to install. Files stay in that browser, and **Add a second computer** opens another one beside it and links the two. It needs `clang`, `lld`, and `npm i -g binaryen` to build.
+
+What differs: the browser plays the part of the hardware, so there are no loadable drivers there, and pages can't use every key (Super and Alt+Tab usually belong to your own computer).
+
 ## Try Chiral Link on Windows
 
 Save `chiralos-0.5.zip` to Downloads and paste this into PowerShell. It installs the QEMU emulator if you don't have it, then opens two Chiral computers joined by a virtual cable:
@@ -94,7 +100,7 @@ The ARM one opens in a window too. Add `TEXT=1` to run it inside the terminal in
 | `drivers/` | drivers both kinds of computer share. `loadable/` holds the separate ones |
 | `apps/` | optional small programs |
 | `desktop/` | the desktop: drawing, motion, windows, and its apps |
-| `arch/` | **the mirror line** (`arch.h`), and the code for each kind of computer. `x86_64/uefi/` starts modern PCs |
+| `arch/` | **the mirror line** (`arch.h`), and the code for each kind of computer. `x86_64/uefi/` starts modern PCs, and `web/` runs in a browser |
 | `tests/` | `make test` runs everything, including attacks on Link |
 
 To add a command, create `apps/hello.c` and add `hello` to `APPS` in the Makefile:

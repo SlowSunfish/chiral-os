@@ -15,6 +15,9 @@ void *memcpy(void *d, const void *s, size_t n) {
     __asm__ volatile("rep movsb" : "+D"(d), "+S"(s), "+c"(rest) :: "memory");
     return r;
 }
+#elif defined __wasm__
+void *memset(void *d, int c, size_t n) { __asm__("local.get %0\n local.get %1\n local.get %2\n memory.fill 0" :: "r"(d), "r"(c), "r"(n) : "memory"); return d; }
+void *memcpy(void *d, const void *s, size_t n) { __asm__("local.get %0\n local.get %1\n local.get %2\n memory.copy 0, 0" :: "r"(d), "r"(s), "r"(n) : "memory"); return d; }
 #else
 void *memset(void *d, int c, size_t n) { u8 *a = d; while (n--) *a++ = c; return d; }
 void *memcpy(void *d, const void *s, size_t n) {    /* pairs of 8 bytes, when both ends line up */

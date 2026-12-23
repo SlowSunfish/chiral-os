@@ -4,6 +4,9 @@ u32 frame_us;
 static u32 step_us;
 
 u64 now_us(void) {
+#ifdef __wasm__
+    return cpu_cycles();                            /* the browser's counter is in microseconds already */
+#endif
     static u64 per_second;
     if (!per_second) {                              /* time the CPU's counter against the clock tick, once */
         u64 t = ticks;

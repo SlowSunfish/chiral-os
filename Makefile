@@ -68,10 +68,13 @@ test:
 	@$(MAKE) --no-print-directory both
 	python3 tests/test.py
 	python3 tests/link_test.py
+web:                    # chiralos-web.html: runs in a browser. Needs clang, lld, and npm i -g binaryen
+	sh arch/web/build.sh
 both:                   # ARM first, so that the PC's disk can carry ARM drivers too
 	@$(MAKE) --no-print-directory ARCH=arm64
 	@$(MAKE) --no-print-directory ARCH=x86_64
 clean:
-	rm -rf build chiralos-pc.img chiralos-arm.elf chiralos-arm-disk.img
+	rm -rf build chiralos-web.html chiralos-pc.img chiralos-arm.elf chiralos-arm-disk.img
 FORCE:
-.PHONY: all os both run debug test clean FORCE
+# (web is the same code; see arch/web/web.c)
+.PHONY: all os web both run debug test clean FORCE

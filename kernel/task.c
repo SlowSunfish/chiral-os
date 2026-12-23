@@ -4,7 +4,11 @@
  * What the registers are differs by CPU, but this file never needs to know. */
 #include "kernel.h"
 
+#ifdef __wasm__
+#define STACK_PAGES 24          /* its compiler is generous with stack */
+#else
 #define STACK_PAGES 4
+#endif
 volatile u64 ticks;
 #define CANARY 0x5AFE57ACC5AFE57AUL
 struct task tasks[MAX_TASKS];

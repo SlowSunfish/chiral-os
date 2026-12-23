@@ -18,6 +18,7 @@ static u32 count(int from, int to, volatile bool *stop) {  /* from < n <= to */
         int d = 3;
         while (d * d <= n && n % d) d += 2;
         found += d * d > n;
+        if (!(n & 0x1FFE)) breathe();
     }
     return found;
 }
