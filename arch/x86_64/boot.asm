@@ -12,7 +12,7 @@
 ;   0x07C00  this file
 ;   0x09000  scratch space for asking about graphics
 ;   0x10000  kernel, as read from disk (the BIOS cannot reach above 1 MB)
-;   0x70000  page tables
+;   0x90000  page tables (so the kernel can be 512 KB)
 ;   0x100000 kernel's final home (1 MB)
 ; ============================================================================
 %define STAGE2_SECTORS 7
@@ -28,7 +28,7 @@
 %define VBE            0x9000
 %define KERNEL_TEMP    0x10000
 %define KERNEL_FINAL   0x100000
-%define PAGE_TABLES    0x70000
+%define PAGE_TABLES    0x90000
 ; KERNEL_SECTORS is passed in by the Makefile.
 
 org 0x7C00
