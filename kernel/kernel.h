@@ -3,7 +3,7 @@
 #include <stdarg.h>
 
 #define OS_NAME    "Chiral OS"
-#define OS_VERSION "0.2"
+#define OS_VERSION "0.3"
 
 /* --- string.c ------------------------------------------------------------ */
 void *memset(void *d, int c, size_t n);
@@ -53,10 +53,11 @@ enum { KEY_UP = 0x100, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_HOME, KEY_END, KEY_DEL
 #define CTRL(c) ((c) & 0x1F)
 int  key_poll(void);            /* a key, or -1 if none is waiting */
 int  key_wait(void);
+bool key_cancel(void);          /* was Ctrl+C pressed? (for long commands in the shell) */
 
 /* --- task.c -------------------------------------------------------------- */
 #define HZ 100                  /* timer ticks per second */
-#define MAX_TASKS 16
+#define MAX_TASKS 24
 enum task_state { T_FREE, T_READY, T_SLEEPING, T_DEAD };
 struct task {
     int id;
@@ -67,7 +68,10 @@ struct task {
     u8 *stack;
     void (*entry)(int);
     int arg;
+    struct capture *out;        /* if set, what this task prints goes here, not on screen */
+    bool protected;             /* cannot be stopped with kill */
 };
+struct capture { char *text; size_t used, size; };
 extern struct task tasks[MAX_TASKS];
 extern volatile u64 ticks;
 void tasks_init(void);
@@ -75,17 +79,27 @@ int  task_spawn(const char *name, void (*entry)(int), int arg);
 bool task_kill(int id);
 void task_sleep(u64 n_ticks);
 int  task_count(void);
+struct task *task_current(void);
+int  task_spawn_protected(const char *name, void (*entry)(int), int arg);
 
 /* --- fs.c ---------------------------------------------------------------- */
 #define MAX_FILES 64
 #define MAX_NAME  32
-#define MAX_FILE_SIZE 4096
+#define MAX_FILE_SIZE 32768
 struct file { char name[MAX_NAME]; u32 size, used; u8 reserved[24]; };
 extern struct file files[MAX_FILES];
 void fs_init(void);
 bool fs_on_disk(void);
 struct file *fs_find(const char *name);
 const u8 *fs_data(const struct file *f);
+/* Tasks share the files, so hold this lock while you use what fs_find and
+ * fs_data return. fs_write and fs_remove take it by themselves. */
+void fs_lock(void);
+void fs_unlock(void);
+/* A few settings live in the disk's header, where no file command can see them. */
+struct settings { u8 link_key[32]; char link_name[16]; u8 has_key, link_on, unused[62]; };
+extern struct settings settings;
+bool settings_save(void);
 /* These return NULL on success, or what went wrong. */
 const char *fs_write(const char *name, const void *data, size_t size);
 const char *fs_remove(const char *name);
@@ -94,13 +108,41 @@ const char *fs_remove(const char *name);
  * Any file can add a command to the shell with COMMAND(...). The linker
  * collects them, so leaving a file out of the build removes its command and
  * nothing else has to change. That is how the core stays small. */
-struct command { const char *name, *usage, *help; void (*run)(char *arg); };
-#define COMMAND(name, usage, help, run) \
+struct command { const char *name, *usage, *help; void (*run)(char *arg); bool local; };
+#define COMMAND(name, usage, help, run)       COMMAND_(name, usage, help, run, false)
+/* For commands that need this computer's own screen and keyboard. */
+#define LOCAL_COMMAND(name, usage, help, run) COMMAND_(name, usage, help, run, true)
+#define COMMAND_(name, usage, help, run, local) \
     static const struct command command_##name \
-    __attribute__((used, section(".commands." #name), aligned(8))) = { #name, usage, help, run }
+    __attribute__((used, section(".commands." #name), aligned(8))) = { #name, usage, help, run, local }
 extern const struct command commands_start[], commands_end[];
 void error(const char *what, const char *why);
 char *split(char *s);           /* cuts off the first word; returns the rest */
 
+bool run_command(char *line, bool remote);
+
 void bar_start(void);
 void shell(void);
+
+/* --- random.c ------------------------------------------------------------ */
+void random_mix(const void *data, size_t n);    /* stir something unpredictable in */
+void random_bytes(void *out, size_t n);
+bool random_good(void);                         /* enough was stirred in to make secrets */
+void random_key_pressed(void);
+extern bool (*random_device)(void *out, size_t n);  /* set by a hardware driver */
+
+/* --- link.c -------------------------------------------------------------- */
+struct link_peer { u32 id; char name[16], arch[8]; };
+enum { LINK_RUN = 3, LINK_PUT, LINK_GET, LINK_CLIP };
+void link_init(void);
+int  link_peers(struct link_peer *out, int max);    /* who is connected right now */
+/* Ask a peer for something and wait. NULL on success, with *reply to kfree. */
+const char *link_request(u32 peer, int kind, const void *data, size_t n, u8 **reply, size_t *reply_n);
+void link_remote(char *line);                       /* "NAME COMMAND" */
+
+/* --- clip.c -------------------------------------------------------------- */
+#define MAX_CLIP 4096
+size_t clip_get(char *out);                         /* out has room for MAX_CLIP */
+void clip_set(const char *text, size_t n);          /* what a peer sent us */
+void clip_copy(const char *text, size_t n);         /* what the user copied: tell peers too */
+void link_clip(const char *text, size_t n);

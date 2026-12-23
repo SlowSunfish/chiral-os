@@ -1,5 +1,6 @@
 /* Where the hardware-specific startup code hands over. Start reading here. */
 #include "kernel.h"
+#include "../drivers/drivers.h"
 
 void kmain(void) {
     screen_init();
@@ -8,6 +9,8 @@ void kmain(void) {
     cpu_init();             /* from here on, interrupts are on */
     display_start();
     fs_init();
+    drivers_init();
     bar_start();
+    link_init();
     shell();
 }

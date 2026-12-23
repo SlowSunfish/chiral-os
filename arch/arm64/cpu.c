@@ -75,6 +75,19 @@ void cpu_name(char *buf, size_t size) {
     else ksnprintf(buf, size, "ARM, maker %02x, part %03x", id >> 24, part);
 }
 
+bool cpu_random(u64 *out) {
+    if ((READ_SYS(id_aa64isar0_el1) >> 60 & 15) == 0) return false;
+    bool ok;
+    __asm__ volatile("mrs %0, s3_3_c2_c4_0; cset %w1, ne" : "=r"(*out), "=r"(ok) :: "cc");
+    return ok;
+}
+void cpu_sync_code(void *start, size_t n) {
+    for (u64 p = (u64)start & ~15UL; p < (u64)start + n; p += 16) __asm__ volatile("dc cvau, %0" :: "r"(p));
+    __asm__ volatile("dsb ish");
+    for (u64 p = (u64)start & ~15UL; p < (u64)start + n; p += 16) __asm__ volatile("ic ivau, %0" :: "r"(p));
+    __asm__ volatile("dsb ish; isb");
+}
+
 /* Power is handled by firmware, through a standard called PSCI. */
 static void psci(u64 function) {
     register u64 x0 __asm__("x0") = function;

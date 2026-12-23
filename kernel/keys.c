@@ -6,6 +6,7 @@ static volatile u32 head, tail;
 
 void key_push(int k) {
     u64 f = lock();
+    random_key_pressed();
     if (head - tail < 128) { queue[head % 128] = k; head++; }
     unlock(f);
 }
@@ -19,4 +20,12 @@ int key_wait(void) {
     int k;
     while ((k = key_poll()) < 0) task_sleep(1);
     return k;
+}
+bool key_cancel(void) {
+    if (task_current()->id != 0) return false;
+    u64 f = lock();
+    bool yes = head != tail && queue[tail % 128] == CTRL('c');
+    if (yes) tail++;
+    unlock(f);
+    return yes;
 }

@@ -28,7 +28,7 @@ static void draw(const char *b, int n, int cur, const char *name, const char *ms
         p = end + 1;
     }
     char s[COLS + 1];
-    int len = ksnprintf(s, sizeof s, " %s   %d/%d   Ctrl+S save   Ctrl+Q quit   %s", name, n, MAX_FILE_SIZE, msg);
+    int len = ksnprintf(s, sizeof s, " %s   %d/%d   ^S save  ^Q quit  ^C copy line  ^V paste   %s", name, n, MAX_FILE_SIZE, msg);
     for (int c = 0; c < COLS; c++) put_at(ROWS - 1, c, c < len ? s[c] : ' ', ATTR(BLACK, LGRAY));
     cursor_at(1 + line - *top, column - shift);
 }
@@ -36,9 +36,11 @@ static void draw(const char *b, int n, int cur, const char *name, const char *ms
 static void edit(const char *name) {
     char *b = kmalloc(MAX_FILE_SIZE);
     if (!b) { puts("edit: out of memory\n"); return; }
+    fs_lock();
     struct file *f = fs_find(name);
     int n = f ? (int)f->size : 0, cur = 0, top = 0;
-    if (f) memcpy(b, fs_data(f), n);
+    if (n) memcpy(b, fs_data(f), n);
+    fs_unlock();
     const char *msg = f ? "" : "(new file)";
     bool dirty = false, sure = false;
     for (;;) {
@@ -56,6 +58,21 @@ static void edit(const char *name) {
             const char *err = fs_write(name, b, n);
             msg = err ? err : "Saved";
             if (!err) dirty = false;
+        }
+        else if (k == CTRL('c')) {
+            clip_copy(b + s, (e < n ? e + 1 : e) - s);
+            msg = "Copied this line";
+        }
+        else if (k == CTRL('v')) {
+            static char clip[MAX_CLIP];
+            int size = clip_get(clip);
+            if (!size) msg = "Nothing copied yet";
+            else if (n + size > MAX_FILE_SIZE) msg = "That does not fit";
+            else {
+                memmove(b + cur + size, b + cur, n - cur);
+                memcpy(b + cur, clip, size);
+                cur += size; n += size; dirty = true;
+            }
         }
         else if (k == KEY_LEFT) { if (cur) cur--; }
         else if (k == KEY_RIGHT) { if (cur < n) cur++; }
@@ -86,4 +103,4 @@ static void cmd_edit(char *a) {
     if (!*a || strlen(a) >= MAX_NAME) { error("edit", "give a file name of 1 to 31 characters"); return; }
     edit(a);
 }
-COMMAND(edit, "edit FILE", "text editor", cmd_edit);
+LOCAL_COMMAND(edit, "edit FILE", "text editor", cmd_edit);

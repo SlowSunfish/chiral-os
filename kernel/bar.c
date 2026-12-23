@@ -11,10 +11,13 @@ static void bar(int unused) {
         char s[COLS + 1];
         struct datetime t = clock_read();
         struct mem_stats m = memory_stats();
-        ksnprintf(s, sizeof s, " %s %s   %d tasks   %lu KB used", OS_NAME, OS_VERSION, task_count(), m.used >> 10);
-        int n = strlen(s);
+        ksnprintf(s, sizeof s, " %s %s  %d tasks  %lu KB used", OS_NAME, OS_VERSION, task_count(), m.used >> 10);
+        struct link_peer peer;
+        int n = strlen(s), linked = link_peers(&peer, 1);
+        if (linked) n += ksnprintf(s + n, sizeof s - n, linked > 1 ? " + %s, more" : " + %s", peer.name);
         int count = task_count();           /* a task went away: wipe the spot it may have drawn in */
-        while (n < (count < before ? 56 : 45)) s[n++] = ' ';
+        if (n > 46) s[n = 46] = 0;       /* a long name must not reach the spinners */
+        while (n < (count < before ? 56 : 46)) s[n++] = ' ';
         before = count;
         s[n] = 0;
         text_at(0, 0, s, ATTR(WHITE, BLUE));
@@ -37,4 +40,4 @@ static void cmd_bar(char *a) {
         bar_start();
     } else error("bar", "say bar on, or bar off");
 }
-COMMAND(bar, "bar on|off", "show or stop the status bar", cmd_bar);
+LOCAL_COMMAND(bar, "bar on|off", "show or stop the status bar", cmd_bar);

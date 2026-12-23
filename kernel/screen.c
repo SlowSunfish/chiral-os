@@ -29,7 +29,7 @@ void screen_init(void) {
     cursor_show(true);
     screen_clear();
 }
-void set_color(u8 fg) { color = ATTR(fg, BLACK); }
+void set_color(u8 fg) { if (!task_current()->out) color = ATTR(fg, BLACK); }
 
 static void newline(void) {
     col = 0;
@@ -42,6 +42,19 @@ static void newline(void) {
         }
 }
 void putc(char c) {
+    struct capture *out = task_current()->out;
+    if (out) {
+        if (out->used == out->size && out->size < 32000) {  /* full: move to one twice as big */
+            char *bigger = kmalloc(out->size * 2);
+            if (!bigger) return;
+            memcpy(bigger, out->text, out->used);
+            kfree(out->text);
+            out->text = bigger;
+            out->size *= 2;
+        }
+        if (out->used < out->size) out->text[out->used++] = c;
+        return;
+    }
     u64 f = lock();
     if (c == '\n') { debug_putc('\r'); newline(); }
     else if (c == '\b') {

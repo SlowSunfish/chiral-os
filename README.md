@@ -1,66 +1,89 @@
-# Chiral OS 0.2
+# Chiral OS 0.3
 
-A small operating system for two kinds of computers, built from the same code. No Linux inside, and no outside libraries.
+A small operating system for two kinds of computers, built from the same code. With **Chiral Link**, those computers work together as one. No Linux inside, and no outside libraries.
 
 Named after chirality: a molecule and its mirror image have the same parts, but no turning or sliding makes them match. The goal is one OS that runs on both sides of the mirror, PCs and Macs.
 
-## Run it
+## Try Chiral Link on Windows
 
-**PC version on Windows (PowerShell),** with `chiralos.zip` in Downloads. Installs the QEMU emulator if you don't have it, and keeps the files you saved inside the OS:
+Save `chiralos-0.3.zip` to Downloads and paste this into PowerShell. It installs the QEMU emulator if you don't have it, then opens two Chiral computers joined by a virtual cable:
 
-    $q="$env:ProgramFiles\qemu\qemu-system-x86_64.exe"; if(!(Test-Path $q)){winget install -e --id SoftwareFreedomConservancy.QEMU}; $d="$HOME\Downloads"; if(!(Test-Path "$d\chiralos\chiralos-pc.img")){Expand-Archive "$d\chiralos.zip" $d -Force}; & $q -m 128 -drive "format=raw,file=$d\chiralos\chiralos-pc.img" -rtc base=localtime
+    $q="$env:ProgramFiles\qemu\qemu-system-x86_64.exe"; if(!(Test-Path $q)){winget install -e --id SoftwareFreedomConservancy.QEMU}; $d="$HOME\Downloads\chiralos-0.3"; if(!(Test-Path $d)){Expand-Archive "$d.zip" "$HOME\Downloads"}; if(!(Test-Path "$d\chiralos-pc2.img")){Copy-Item "$d\chiralos-pc.img" "$d\chiralos-pc2.img"}; $o="-m 128 -rtc base=localtime -device virtio-rng-pci -device virtio-net-pci,netdev=n,mac=52:54:00:00:00:0"; Start-Process $q "${o}1 -netdev socket,id=n,listen=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc.img`""; Start-Sleep 2; Start-Process $q "${o}2 -netdev socket,id=n,connect=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc2.img`""
 
-**ARM version on Arch Linux,** from this folder. It runs inside the terminal; type `shutdown` to leave:
+1. In the first window: `link key`. It shows a secret code.
+2. In the second window: type that same `link key XXXX-XXXX-XXXX-XXXX`.
+3. In the first: `link name left`, then `link on`.
+4. In the second: `link name right`, then `link on`.
 
-    sudo pacman -S --needed base-devel nasm python qemu-desktop qemu-system-aarch64 aarch64-linux-gnu-gcc && make run ARCH=arm64
+They find each other in about a second. Link stays on after a restart until you say `link off`.
 
-On Arch, `make run` starts the PC version.
+## What Link does
+
+| Type this | What happens |
+|---|---|
+| `link` | shows who is connected |
+| `@right ls` | runs `ls` on the computer called right |
+| `@all date` | runs it on every linked computer |
+| `send notes.txt right` | gives it a file (add `!` to replace a different one) |
+| `get notes.txt right` | takes a file from it |
+| `copy TEXT`, `paste` | one clipboard for all of them (Ctrl+C and Ctrl+V in `edit`) |
+| `primes 12000000` | splits the work across all of them; add `alone` to compare |
+| `drivers get` | gets a missing driver from another computer |
+| `hardware` | lists this computer's parts and their drivers |
+
+## How Link stays safe
+
+- **The code is a master key.** Anyone who has it can read, change, and delete files and run commands on your linked computers.
+- Everything after the first hello is encrypted and sealed with standard methods: ChaCha20-Poly1305, HMAC-SHA256, PBKDF2.
+- Recorded packets can't be replayed. Drivers are checked against fingerprints built into the kernel.
+- **Not hidden:** that a computer is running Chiral, and how much it sends.
+- **Not protected:** the disk isn't encrypted, so someone who takes it can get the key. Someone on your network could also flood Link to stop it working.
+- **No outside expert has reviewed it.** Use it for learning, not for secrets.
+
+## A PC and an ARM computer, on Arch Linux
+
+    sudo pacman -S --needed base-devel nasm python qemu-desktop qemu-system-aarch64 aarch64-linux-gnu-gcc && make both
+
+Then `make run` in one terminal and `make run ARCH=arm64` in another. The ARM one starts without its `random` driver. Link them, type `drivers get` on it, and it gets the driver from the PC. The tests also need `python-cryptography`.
 
 ## The four rules
 
-1. **Load only what this computer needs.** Each version contains only its own hardware code.
-2. **Keep the core tiny.** Apps are optional: `make APPS="edit calc"` builds without snake and spin.
-3. **Nothing runs in the background** unless you can see it. The status bar is the only one, and `bar off` stops it. The ARM version also has a small task that draws the terminal.
-4. **There is a hard limit.** `make` fails if the kernel passes 128 KB. `make test` fails if Chiral uses over 64 MB of memory or takes over 3 seconds to start.
+1. **Load only what this computer needs.** Some drivers are now separate files, loaded only if the hardware is there.
+2. **Keep the core tiny.** `make APPS="edit calc"` builds without the other apps.
+3. **Nothing runs in the background** unless you turned it on or can see it. Link is off until `link on`.
+4. **There is a hard limit:** 128 KB for the kernel, 64 MB of memory, 3 seconds to start.
 
 ## Where things are
 
 | Folder | What's in it |
 |---|---|
-| `kernel/` | the shared core: screen, memory, tasks, files, shell |
-| `apps/` | optional programs, also shared |
-| `arch/arch.h` | **the mirror line:** the list of things each kind of computer must provide |
-| `arch/x86_64/` | PC hardware |
-| `arch/arm64/` | ARM hardware |
-| `tests/` | runs the same checks on both |
+| `kernel/` | the shared core. `link.c` is Chiral Link, and starts with how it works |
+| `drivers/` | drivers both kinds of computer share. `loadable/` holds the separate ones |
+| `apps/` | optional programs |
+| `arch/` | **the mirror line** (`arch.h`), and the code for each kind of computer |
+| `tests/` | `make test` runs everything, including attacks on Link |
 
-Start with `kernel/main.c`, then `arch/arch.h`. Then compare `arch/x86_64/cpu.c` with `arch/arm64/cpu.c`: the same jobs on entirely different hardware.
-
-## Your first change
-
-Create `apps/hello.c`:
+To add a command, create `apps/hello.c` and add `hello` to `APPS` in the Makefile:
 
     #include "../kernel/kernel.h"
     static void hello(char *a) { kprintf("Hello, %s!\n", *a ? a : "world"); }
     COMMAND(hello, "hello NAME", "say hello", hello);
 
-Add `hello` to `APPS` in the Makefile and run `make run`. The command now works on both kinds of computer.
-
 `make clean` deletes the build **and the files you saved inside the OS**. A plain `make` keeps them.
 
 ## Limits right now
 
-- Tested only in QEMU. The ARM version runs on QEMU's `virt` computer, **not on a Mac**.
-- The ARM version has no disk driver yet, so its files are gone after a restart.
-- Text only: no graphics, mouse, sound, USB, or network.
+- **Tested only in QEMU.** The network driver is for emulated network cards, so Link does not work between real computers yet.
+- The ARM version runs on QEMU's `virt` computer, not on a Mac.
+- Link works on one cable or local network, not across the internet. Up to 8 other computers.
+- Files are up to 32 KB, 64 of them, with no folders. **Files saved in version 0.2 don't carry over.**
+- Text only: no graphics, mouse, sound, or USB. One CPU core.
 - Programs are part of the kernel, so a bug in one can crash everything.
-- One CPU core. 64 files of up to 4 KB, with no folders.
 
 ## Roadmap
 
-1. ~~Split shared code from hardware code~~ and ~~run on ARM~~
-2. Virtio disk and network drivers, which work on both versions in QEMU
-3. **Chiral Link:** a PC and an ARM computer sharing files and jobs
-4. UEFI startup and graphics
-5. USB, NVMe, and the other standard drivers, for real computers
-6. Apple silicon Macs, building on what the Asahi Linux project has documented
+1. ~~Run on ARM~~, ~~loadable drivers~~, ~~Chiral Link~~
+2. UEFI startup and graphics
+3. USB, NVMe, and a real wired network card, so Link works between real computers
+4. Programs that can crash without taking the OS down
+5. Apple silicon Macs, building on what the Asahi Linux project has documented

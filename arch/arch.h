@@ -53,3 +53,24 @@ struct frame *schedule(struct frame *f, bool timer_tick);
 void key_push(int key);
 __attribute__((noreturn)) void crash_screen(const char *title, const char *const *names,
                                             const u64 *values, int count, u64 pc);
+
+/* --- Finding hardware ------------------------------------------------------
+ * "Virtio" devices are the simple, standard ones that emulators offer. They
+ * work the same everywhere once arch code can reach their registers. */
+struct device {
+    char place[12];                         /* where it is plugged in */
+    u32 vendor, product;                    /* 0 if it has no ID */
+    u32 class;                              /* PCI class and subclass, e.g. 0x0200 = network */
+    u32 virtio;                             /* 1 network, 2 disk, 4 random numbers; 0 = not virtio */
+    u64 base;                               /* where a virtio device's registers are */
+    const char *name;                       /* only for parts we know without asking */
+};
+void arch_devices(void (*found)(const struct device *d));
+enum virtio_reg { V_FEATURES, V_ACCEPT, V_QUEUE_SELECT, V_QUEUE_SIZE, V_QUEUE_PAGE, V_NOTIFY, V_STATUS };
+u32  virtio_get(u64 base, enum virtio_reg reg);
+void virtio_set(u64 base, enum virtio_reg reg, u32 value);
+u8   virtio_config(u64 base, int offset);
+void virtio_queue_size(u64 base, u32 size); /* some buses let us choose it */
+
+bool cpu_random(u64 *out);                  /* a hardware random number, if the CPU can */
+void cpu_sync_code(void *start, size_t n);  /* we wrote instructions there; make them runnable */

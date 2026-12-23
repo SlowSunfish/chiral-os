@@ -103,6 +103,19 @@ void cpu_reboot(void) {
     for (;;) __asm__ volatile("hlt");
 }
 
+bool cpu_random(u64 *out) {
+    u32 a = 1, b, c, d;
+    __asm__("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d));
+    if (!(c & 1 << 30)) return false;
+    for (int i = 0; i < 10; i++) {
+        bool ok;
+        __asm__ volatile("rdrand %0" : "=r"(*out), "=@ccc"(ok));
+        if (ok) return true;
+    }
+    return false;
+}
+void cpu_sync_code(void *start, size_t n) { (void)start; (void)n; }    /* PCs notice by themselves */
+
 /* --- Memory ---------------------------------------------------------------- */
 const void *bios_memory_map;                /* set by entry.asm */
 

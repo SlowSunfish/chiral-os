@@ -1,0 +1,113 @@
+"""Starts Chiral OS in QEMU, presses real keys, and reads the screen."""
+import os, re, shutil, socket, subprocess, sys, tempfile, threading, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SHOTS = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
+TMP = tempfile.mkdtemp()
+NAMES = {' ': 'spc', '\n': 'ret', '.': 'dot', ',': 'comma', '-': 'minus', '/': 'slash', '=': 'equal',
+         ';': 'semicolon', "'": 'apostrophe', '*': 'shift-8', '(': 'shift-9', ')': 'shift-0',
+         '+': 'shift-equal', '%': 'shift-5', '@': 'shift-2', '!': 'shift-1', '\t': 'tab', '\b': 'backspace'}
+
+ESCAPES = {'up': '\x1b[A', 'down': '\x1b[B', 'right': '\x1b[C', 'left': '\x1b[D', 'home': '\x1b[H', 'spc': ' ', 'ret': '\r',
+           'ctrl-s': '\x13', 'ctrl-q': '\x11', 'ctrl-c': '\x03', 'ctrl-v': '\x16'}
+
+def symbol(arch, name):
+    out = subprocess.run(['nm', os.path.join(ROOT, 'build', arch, 'kernel.elf')], capture_output=True, text=True).stdout
+    return int(re.search(r'([0-9a-f]+) \w ' + name + '\n', out).group(1), 16)
+
+class VM:
+    def __init__(self, arch, image=None, memory=128, cable=None, mac=1, rng=False, direct=None):
+        self.arch, self.cells = arch, symbol(arch, 'screen_cells')
+        self.dir = tempfile.mkdtemp(dir=TMP)
+        mon, ser = os.path.join(self.dir, 'mon'), os.path.join(self.dir, 'ser')
+        if arch == 'x86_64':
+            args = ['qemu-system-x86_64', '-drive', f'format=raw,file={image}', '-serial', 'null']
+        else:
+            args = ['qemu-system-aarch64', '-M', 'virt,gic-version=2', '-cpu', 'cortex-a72', '-kernel', os.path.join(ROOT, 'chiralos-arm.elf'),
+                    '-serial', f'unix:{ser},server,nowait']
+            if image: args += ['-drive', f'if=none,id=disk,format=raw,file={image}', '-device', 'virtio-blk-device,drive=disk']
+        bus = 'pci' if arch == 'x86_64' else 'device'
+        if rng: args += ['-device', 'virtio-rng-' + bus]
+        if cable or direct: args += ['-netdev', 'socket,id=n,' + (direct or f'connect=127.0.0.1:{cable}'), '-device', f'virtio-net-{bus},netdev=n,mac=52:54:00:00:00:{mac:02x}']
+        else: args += ['-nic', 'none']
+        self.started = time.time()
+        self.p = subprocess.Popen(args + ['-m', str(memory), '-display', 'none', '-monitor', f'unix:{mon},server,nowait'])
+        self.s = self.connect(mon)
+        self.reply()
+        self.output = b''
+        if arch == 'arm64':
+            self.serial = self.connect(ser)
+            threading.Thread(target=self.collect, daemon=True).start()
+    def connect(self, path):
+        for _ in range(200):
+            s = socket.socket(socket.AF_UNIX)
+            try: s.connect(path); return s
+            except OSError: time.sleep(.02)
+        raise AssertionError('QEMU did not start')
+    def collect(self):
+        while True:
+            try: got = self.serial.recv(65536)
+            except OSError: return
+            if not got: return
+            self.output += got
+    def reply(self):
+        d = b''
+        while not d.endswith(b'(qemu) '):
+            got = self.s.recv(65536)
+            if not got: break
+            d += got
+        return d.decode(errors='replace')
+    def cmd(self, c): self.s.sendall(c.encode() + b'\n'); return self.reply()
+    def key(self, *names):
+        for n in names:
+            if self.arch == 'x86_64': self.cmd(f'sendkey {n} 20'); time.sleep(.045)
+            else: self.serial.sendall(ESCAPES[n].encode()); time.sleep(.02)
+    def type(self, text):
+        if self.arch == 'x86_64': self.key(*[NAMES.get(c) or ('shift-' + c.lower() if c.isupper() else c) for c in text])
+        else:
+            for c in text: self.serial.sendall({'\n': b'\r', '\b': b'\x7f'}.get(c, c.encode())); time.sleep(.012)
+    def screen(self):
+        f = os.path.join(self.dir, 'vga')
+        self.cmd(f'pmemsave {self.cells} 4000 "{f}"')
+        d = open(f, 'rb').read()[::2].decode('cp437')
+        return [d[i * 80:i * 80 + 80].rstrip() for i in range(25)]
+    def wait(self, text, seconds=10):
+        end = time.time() + seconds
+        while time.time() < end:
+            s = '\n'.join(self.screen())
+            if text in s: return s
+            time.sleep(.05)
+        raise AssertionError(f'never saw {text!r}. The screen was:\n' + '\n'.join(self.screen()))
+    def run(self, line, expect):
+        self.type('clear\n'); time.sleep(.1)
+        self.type(line + '\n')
+        return self.wait(expect)
+    def shot(self, name):
+        if SHOTS and self.arch == 'x86_64': self.cmd(f'screendump "{SHOTS}/{name}.ppm"')
+    def quit(self):
+        self.p.kill(); self.p.wait(); self.s.close()
+
+passed = 0
+def count(): return passed
+def check(name, ok=True, detail=''):
+    global passed
+    if not ok: raise AssertionError(f'{name}: {detail}')
+    passed += 1
+    print('  pass ', name, flush=True)
+
+def new_disk(name, *drivers):
+    path = os.path.join(TMP, name)
+    subprocess.run([sys.executable, os.path.join(ROOT, 'tools/mkfs.py'), path, *drivers], check=True)
+    return path
+def pc_disk(name, *drivers):            # the real bootloader and kernel, with no files
+    path = new_disk(name, *drivers)
+    with open(os.path.join(ROOT, 'chiralos-pc.img'), 'rb') as f: boot = f.read(2048 * 512)
+    with open(path, 'r+b') as f: f.write(boot)
+    return path
+
+def start(arch, image, memory=128, **more):
+    vm = VM(arch, image, memory, **more)
+    vm.wait('Type help', 20)
+    vm.boot_time = time.time() - vm.started
+    return vm
+

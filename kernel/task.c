@@ -12,6 +12,8 @@ static struct task *current = &tasks[0];
 static int next_id = 2;
 extern u8 boot_stack[];
 
+struct task *task_current(void) { return current; }
+
 struct frame *schedule(struct frame *f, bool timer_tick) {
     ticks += timer_tick;
     current->frame = f;
@@ -68,11 +70,18 @@ int task_spawn(const char *name, void (*entry)(int), int arg) {
     unlock(f);
     return id;
 }
+int task_spawn_protected(const char *name, void (*entry)(int), int arg) {
+    u64 f = lock();
+    int id = task_spawn(name, entry, arg);
+    for (int i = 0; id > 0 && i < MAX_TASKS; i++) if (tasks[i].id == id) tasks[i].protected = true;
+    unlock(f);
+    return id;
+}
 bool task_kill(int id) {
     u64 f = lock();
     bool ok = false;
     for (int i = 2; i < MAX_TASKS; i++)
-        if (tasks[i].id == id && (tasks[i].state == T_READY || tasks[i].state == T_SLEEPING)) {
+        if (tasks[i].id == id && !tasks[i].protected && (tasks[i].state == T_READY || tasks[i].state == T_SLEEPING)) {
             tasks[i].state = T_DEAD;
             ok = true;
         }

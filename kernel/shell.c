@@ -19,8 +19,16 @@ char *split(char *s) {
 /* --- Commands ------------------------------------------------------------- */
 static void cmd_help(char *a) {
     (void)a;
+    int n = 0;
     for (const struct command *c = commands_start; c < commands_end; c++) {
-        set_color(LCYAN); kprintf("  %-20s", c->usage);
+        if (++n == 21 && !task_current()->out) {
+            set_color(DGRAY); puts("  -- press a key for more --");
+            int k = key_wait();
+            for (int i = 0; i < 28; i++) putc('\b');
+            if (k == 'q' || k == CTRL('c')) { set_color(LGRAY); putc('\n'); return; }
+            n = 0;
+        }
+        set_color(LCYAN); kprintf("  %-22s", c->usage);
         set_color(LGRAY); kprintf("%s\n", c->help);
     }
 }
@@ -75,26 +83,35 @@ static void cmd_ps(char *a) {
             kprintf("%4d  %-16s %-9s %lu.%02lu s\n", t.id, t.name, states[t.state], t.cpu_ticks / HZ, t.cpu_ticks % HZ);
     }
 }
+static bool running(int id) {
+    for (int i = 0; i < MAX_TASKS; i++)
+        if (tasks[i].id == id && (tasks[i].state == T_READY || tasks[i].state == T_SLEEPING)) return true;
+    return false;
+}
 static void cmd_kill(char *a) {
     int id;
     if (!parse_int(a, &id)) { error("kill", "give a task number from ps"); return; }
     if (task_kill(id)) kprintf("Stopped task %d\n", id);
-    else error("kill", id < 2 ? "the system needs that one" : "no such task");
+    else error("kill", running(id) ? "the system needs that one" : "no such task");
 }
 
 static void cmd_ls(char *a) {
     (void)a;
     int n = 0;
+    fs_lock();
     for (int i = 0; i < MAX_FILES; i++)
         if (files[i].used) { kprintf("%6u  %s\n", files[i].size, files[i].name); n++; }
+    fs_unlock();
     kprintf("%d file%s, %s\n", n, n == 1 ? "" : "s", fs_on_disk() ? "saved on disk" : "in memory only");
 }
 static void cmd_cat(char *a) {
+    fs_lock();
     struct file *f = fs_find(a);
-    if (!f) { error("cat", "no such file"); return; }
+    if (!f) { fs_unlock(); error("cat", "no such file"); return; }
     const u8 *d = fs_data(f);
     for (u32 i = 0; i < f->size; i++) putc(d[i] == '\n' || d[i] >= 32 ? d[i] : '.');
     if (f->size && d[f->size - 1] != '\n') putc('\n');
+    fs_unlock();
 }
 static void cmd_write(char *a) {
     char *text = split(a);
@@ -127,8 +144,8 @@ COMMAND(mem,      "mem",             "memory use",              cmd_mem);
 COMMAND(date,     "date",            "date and time",           cmd_date);
 COMMAND(uptime,   "uptime",          "time since boot",         cmd_uptime);
 COMMAND(echo,     "echo TEXT",       "print text",              cmd_echo);
-COMMAND(clear,    "clear",           "clear the screen",        cmd_clear);
-COMMAND(crash,    "crash null|illegal", "break things on purpose", cmd_crash);
+LOCAL_COMMAND(clear,    "clear",           "clear the screen",        cmd_clear);
+LOCAL_COMMAND(crash,    "crash null|illegal", "break things on purpose", cmd_crash);
 COMMAND(reboot,   "reboot",          "restart",                 cmd_reboot);
 COMMAND(shutdown, "shutdown",        "power off",               cmd_shutdown);
 
@@ -165,6 +182,19 @@ static void read_line(char *line) {
     line[n] = 0;
 }
 
+/* Runs a line. False if there is no such command. */
+bool run_command(char *line, bool remote) {
+    char *arg = split(line);
+    for (const struct command *c = commands_start; c < commands_end; c++) {
+        if (strcmp(c->name, line)) continue;
+        if (remote && c->local) error(line, "only works on the computer you are sitting at");
+        else c->run(arg);
+        return true;
+    }
+    error(line, "unknown command (try help)");
+    return false;
+}
+
 void shell(void) {
     char line[LINE];
     screen_clear();
@@ -178,10 +208,6 @@ void shell(void) {
         if (!*p) continue;
         if (!history_count || strcmp(history[(history_count - 1) % 16], line))
             strlcpy(history[history_count++ % 16], line, LINE);
-        char *arg = split(p);
-        const struct command *c = commands_start;
-        while (c < commands_end && strcmp(c->name, p)) c++;
-        if (c < commands_end) c->run(arg);
-        else error(p, "unknown command (try help)");
+        if (*p == '@') link_remote(p + 1); else run_command(p, false);
     }
 }

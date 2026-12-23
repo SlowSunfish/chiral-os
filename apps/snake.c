@@ -76,4 +76,4 @@ static void snake(char *unused) {
     screen_clear();
     kprintf("Snake: you scored %d\n", score);
 }
-COMMAND(snake, "snake", "play snake", snake);
+LOCAL_COMMAND(snake, "snake", "play snake", snake);

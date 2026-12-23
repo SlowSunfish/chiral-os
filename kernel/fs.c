@@ -1,8 +1,8 @@
-/* A tiny file system: 64 files of up to 4 KB, each with a fixed place on disk.
+/* A tiny file system: 64 files of up to 32 KB, each with a fixed place on disk.
  *
- *   sector 2048        header: "OSFILES1", then 1 once it has been set up
+ *   sector 2048        header: "OSFILES2", then 1 once it has been set up, then settings
  *   sectors 2049-2056  directory: 64 entries of 64 bytes
- *   sectors 2057-      file contents, 8 sectors for each entry
+ *   sectors 2057-      file contents, 64 sectors for each entry
  *
  * SAFETY: we write only to a disk that already has our header (the Makefile
  * puts it there). On any other disk, files live in memory only, so booting
@@ -13,8 +13,33 @@
 #define SECTORS_PER_FILE (MAX_FILE_SIZE / 512)
 struct file files[MAX_FILES];
 static u8 *contents[MAX_FILES];                 /* whole sectors; NULL if empty or unused */
-static u8 sector[512];
+static u8 header[512];
+struct settings settings;
 static bool on_disk;
+
+static int lock_owner = -1, lock_depth;
+void fs_lock(void) {
+    int me = task_current()->id;
+    for (;;) {
+        u64 f = lock();
+        if (lock_owner < 0 || lock_owner == me) { lock_owner = me; lock_depth++; unlock(f); return; }
+        unlock(f);
+        task_sleep(1);
+    }
+}
+void fs_unlock(void) {
+    u64 f = lock();
+    if (!--lock_depth) lock_owner = -1;
+    unlock(f);
+}
+bool settings_save(void) {
+    if (!on_disk) return false;
+    fs_lock();
+    memcpy(header + 16, &settings, sizeof settings);
+    bool ok = disk_write(FS_LBA, header);
+    fs_unlock();
+    return ok;
+}
 
 bool fs_on_disk(void) { return on_disk; }
 const u8 *fs_data(const struct file *f) { return contents[f - files]; }
@@ -34,10 +59,10 @@ static bool save(int i) {
     return disk_write(FS_LBA + 1 + i / 8, &files[i & ~7]);
 }
 
-const char *fs_write(const char *name, const void *data, size_t size) {
+static const char *write_file(const char *name, const void *data, size_t size) {
     if (!*name) return "a file needs a name";
     if (strlen(name) >= MAX_NAME) return "that name is too long (31 characters at most)";
-    if (size > MAX_FILE_SIZE) return "too big (4096 bytes at most)";
+    if (size > MAX_FILE_SIZE) return "too big (32 KB at most)";
     struct file *f = fs_find(name);
     for (int i = 0; !f && i < MAX_FILES; i++) if (!files[i].used) f = &files[i];
     if (!f) return "no room: there are already 64 files";
@@ -55,7 +80,7 @@ const char *fs_write(const char *name, const void *data, size_t size) {
     f->used = 1;
     return save(i) ? NULL : "the disk did not accept the write";
 }
-const char *fs_remove(const char *name) {
+static const char *remove_file(const char *name) {
     struct file *f = fs_find(name);
     if (!f) return "no such file";
     int i = (int)(f - files);
@@ -65,16 +90,31 @@ const char *fs_remove(const char *name) {
     return save(i) ? NULL : "the disk did not accept the write";
 }
 
+const char *fs_write(const char *name, const void *data, size_t size) {
+    fs_lock();
+    const char *e = write_file(name, data, size);
+    fs_unlock();
+    return e;
+}
+const char *fs_remove(const char *name) {
+    fs_lock();
+    const char *e = remove_file(name);
+    fs_unlock();
+    return e;
+}
+
 void fs_init(void) {
     static const char welcome[] =
         "Welcome to " OS_NAME "!\n\n"
         "Every line of code this machine is running is in your project folder.\n"
         "Try: edit notes.txt, then restart. Your file will still be here.\n";
     bool fresh = true;
-    if (disk_read(FS_LBA, sector) && !memcmp(sector, "OSFILES1", 8)) {
+    if (disk_read(FS_LBA, header) && !memcmp(header, "OSFILES2", 8)) {
         on_disk = true;
-        fresh = !sector[8];
-        for (int s = 0; s < 8 && on_disk && !fresh; s++) on_disk = disk_read(FS_LBA + 1 + s, &files[s * 8]);
+        fresh = !header[8];
+        memcpy(&settings, header + 16, sizeof settings);
+        settings.link_name[15] = 0;
+        for (int s = 0; s < 8 && on_disk; s++) on_disk = disk_read(FS_LBA + 1 + s, &files[s * 8]);
         for (int i = 0; i < MAX_FILES && on_disk; i++) {
             if (!files[i].used) continue;
             files[i].name[MAX_NAME - 1] = 0;            /* never trust a disk */
@@ -88,5 +128,5 @@ void fs_init(void) {
     }
     if (!fresh) return;
     const char *err = fs_write("welcome.txt", welcome, sizeof welcome - 1);
-    if (on_disk && !err) { sector[8] = 1; disk_write(FS_LBA, sector); }
+    if (on_disk && !err) { header[8] = 1; settings_save(); }
 }
