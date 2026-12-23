@@ -7,14 +7,14 @@
 #include <stdint.h>
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64;
 
-#ifdef __x86_64__
-#define ARCH_NAME "x86_64"
-static inline u64 lock(void) { u64 f; __asm__ volatile("pushfq; popq %0; cli" : "=r"(f) :: "memory"); return f; }
-static inline void unlock(u64 f) { __asm__ volatile("pushq %0; popfq" :: "r"(f) : "memory", "cc"); }
-#elif defined __wasm__                      /* a web page: nothing can interrupt us */
+#if defined __wasm__ || defined ON_THIS_COMPUTER     /* a web page, or tests/host: nothing can interrupt us */
 #define ARCH_NAME "web"
 static inline u64 lock(void) { return 0; }
 static inline void unlock(u64 f) { (void)f; }
+#elif defined __x86_64__
+#define ARCH_NAME "x86_64"
+static inline u64 lock(void) { u64 f; __asm__ volatile("pushfq; popq %0; cli" : "=r"(f) :: "memory"); return f; }
+static inline void unlock(u64 f) { __asm__ volatile("pushq %0; popfq" :: "r"(f) : "memory", "cc"); }
 #else
 #define ARCH_NAME "arm64"
 static inline u64 lock(void) { u64 f; __asm__ volatile("mrs %0, daif; msr daifset, #2" : "=r"(f) :: "memory"); return f; }
