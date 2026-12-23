@@ -52,7 +52,7 @@ struct datetime clock_read(void);
 struct frame *schedule(struct frame *f, bool timer_tick);
 void key_push(int key);
 /* A key by its number: 1-83 are where they were on the first PCs. */
-enum { K_TAB = 15, K_ENTER = 28, K_CTRL = 29, K_SHIFT_LEFT = 42, K_SLASH = 53, K_SHIFT_RIGHT = 54, K_ALT = 56, K_SPACE = 57, K_CAPS = 58, K_F3 = 61,
+enum { K_TAB = 15, K_V = 47, K_ENTER = 28, K_CTRL = 29, K_SHIFT_LEFT = 42, K_SLASH = 53, K_SHIFT_RIGHT = 54, K_ALT = 56, K_SPACE = 57, K_CAPS = 58, K_F3 = 61,
        K_HOME = 102, K_UP = 103, K_LEFT = 105, K_RIGHT = 106, K_END = 107, K_DOWN = 108, K_DELETE = 111, K_SUPER = 125 };
 void key_event(int key, bool down);
 /* From desktop/, which may have been left out: see kernel/gfx.c */

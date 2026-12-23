@@ -70,6 +70,7 @@ void files_empty_trash(void) {
     int n = 0;
     for (int i = 0; i < MAX_FILES; i++) if (files[i].used == 2) { fs_set_state(i, 0); views[1].cell[i].leave_at = ticks + least(n++ * 2, 30); }
     for (int i = 0; i < undo_n; ) if (undo[i].what == U_TRASH) { memmove(undo + i, undo + i + 1, (undo_n - i - 1) * sizeof undo[0]); undo_n--; } else i++;
+    if (n) shell_trash_emptied();
     if (n) shell_card(I_TRASH, "Trash is empty", n == 1 ? "1 file is gone for good" : "Those files are gone for good");
     changed();
 }

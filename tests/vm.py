@@ -109,19 +109,22 @@ class VM:
         s.close()
     def button(self, which): self.cmd(f'mouse_button {int(which)}'); time.sleep(.12)
     def click(self, x, y, which=1): self.point(x, y); self.button(which); self.button(0); time.sleep(.15)
-    def windows(self):                      # name -> x, y, w, h, open, minimized; from struct window in desktop/ui.h
+    def windows(self):                      # name -> x, y, w, h, open, minimized, on top, tile, desktop, snapped; from struct window in desktop/ui.h
         out = subprocess.run(['nm', '-S', os.path.join(ROOT, 'build', self.arch, 'kernel.elf')], capture_output=True, text=True).stdout
         at, size = re.search(r'(\w+) (\w+) \w windows\n', out).groups(); size = int(size, 16)
         f = os.path.join(self.dir, 'win')
         self.cmd(f'memsave 0x{at} {size} "{f}"')
         d = open(f, 'rb').read(); names = 'Welcome', 'Files', 'Notes', 'Terminal', 'Monitor', 'Settings', 'Trash'; each = size // len(names)
-        return {n: struct.unpack_from('<4i', d, i * each + 12) + struct.unpack_from('<2?', d, i * each + 8) for i, n in enumerate(names)}
+        return {n: struct.unpack_from('<4i', d, i * each + 12) + struct.unpack_from('<2?', d, i * each + 8) + struct.unpack_from('<2?i', d, i * each + 46) + struct.unpack_from('<?', d, i * each + 44) for i, n in enumerate(names)}
     def press(self, *keys):                 # on the real keyboard, not the serial port
         for k in keys: self.cmd('sendkey ' + k + ' 30'); time.sleep(.06)
     def dock(self, i):                      # the middle of an icon
         at = symbol(self.arch, 'dock_icon') + 16 * i
         x, y, w, h = [int(v, 16) for v in re.findall(r' 0x([0-9a-f]{8})', self.cmd(f'xp /4wx {at}'))]
         return x + w // 2, y + h // 2
+    def rects(self, name, n):               # a list of struct rect
+        v = [int(x, 16) for x in re.findall(r' 0x([0-9a-f]{8})', self.cmd(f'xp /{4 * n}wx {symbol(self.arch, name)}'))]
+        return [tuple(v[i:i + 4]) for i in range(0, 4 * n, 4)]
     def poke(self, name, value):            # the emulator cannot write memory for us: use the debugger's door
         self.cmd('gdbserver unix:%s,server,nowait' % (self.dir + '/gdb'))
         s = self.connect(self.dir + '/gdb')

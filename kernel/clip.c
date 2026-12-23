@@ -3,6 +3,7 @@
 
 static char clip[MAX_CLIP];
 static size_t clip_n;
+volatile u32 clip_changes;
 
 size_t clip_get(char *out) {
     u64 f = lock();
@@ -16,6 +17,7 @@ void clip_set(const char *text, size_t n) {
     u64 f = lock();
     memcpy(clip, text, n);
     clip_n = n;
+    clip_changes++;
     unlock(f);
 }
 void clip_copy(const char *text, size_t n) { clip_set(text, n); link_clip(text, n < MAX_CLIP ? n : MAX_CLIP); }

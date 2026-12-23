@@ -35,7 +35,7 @@ void scroll_show(struct scroller *s, int top, int bottom, int view);
 struct glyph { u32 at; u8 w, h; int8_t x, y; u16 advance; };
 struct font { const u8 *data; const struct glyph *glyphs; int up, down; };
 extern const struct font fonts[2][4];
-enum { SMALL, BODY, BOLD, TITLE };
+enum { SMALL, BODY, BOLD, TITLE, HUGE };            /* HUGE: numbers only, for clocks */
 
 extern struct canvas *on;                           /* what everything below draws on */
 u32 mix(u32 a, u32 b, int part);                    /* part of b, 0-256 */
@@ -45,6 +45,7 @@ void d_edge(struct rect r, int radius, u32 color, int alpha);       /* a thin ou
 void d_line(int x1, int y1, int x2, int y2, int width, u32 color, int alpha);
 void d_shadow(struct rect r, int radius, int size, int alpha);
 void d_image(const struct canvas *from, struct rect to, int radius, int alpha); /* scales */
+extern bool d_rough;                                /* d_image: scale quickly, not smoothly */
 int  d_text(int font, int x, int y, const char *s, u32 color, int alpha);       /* y: top. Returns the end */
 int  d_text_fit(int font, int x, int y, int width, const char *s, u32 color, int alpha);  /* ends in ... */
 int  d_text_mid(int font, struct rect r, const char *s, u32 color, int alpha);
@@ -98,6 +99,8 @@ struct window {
     int x, y, w, h;                                 /* where it belongs, title included */
     struct rect before;                             /* before it was snapped */
     bool snapped, full;
+    bool top, tile;                                 /* stays above the others; a small floating copy */
+    int space;                                      /* which of the desktops it is on */
     struct spring sx, sy, sw, sh, fade;             /* where it is right now */
     struct canvas c; size_t pages;
     struct rect shown;                              /* where it was last drawn, with its shadow */
@@ -122,6 +125,7 @@ void shell_theme_changed(void);                     /* blend to the new look */
 void shell_look(int slot, struct rect from);        /* Quick Look, growing from there */
 void shell_drag_files(u64 slots, int count, struct rect from, const char *name);
 void shell_save(void);
+void shell_trash_emptied(void);
 bool shell_blur(void);
 void shell_quick(int which);                        /* 0 dark mode, 1 Link, 2 reduce motion, 3 glass */
 void tour_done(int step);
@@ -147,3 +151,20 @@ void notes_open(const char *name);
 void notes_new(void);
 bool terminal_cells(void);
 void monitor_sample(void);
+
+/* --- ui_widgets.c: small things that live on the wallpaper --------------------- */
+enum { G_CLOCK, G_TODO, G_SYSTEM, G_CALENDAR, WIDGETS };
+struct rect widget_rect(int i);                     /* w is 0 when it is not there */
+void widget_add(int i);
+void widget_remove(int i);
+void widget_resize(int i);
+bool widget_large(int i);
+void widgets_draw(void);
+bool widgets_step(void (*changed)(struct rect r));  /* every frame */
+int  widget_at(int x, int y);
+void widget_press(int i, int x, int y);
+void widget_drag(int x, int y);
+void widget_drop(void);                             /* also a plain click */
+void widgets_load(int w, int h);
+void d_month(struct rect r, int year, int month, int today, int alpha);
+void monitor_now(int *cpu, int *memory);

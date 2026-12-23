@@ -114,10 +114,13 @@ void notes_new(void) {
     notes_open(fresh);
 }
 
-static void opened(struct window *w) {              /* from the dock: the last note, or a new one */
+static void opened(struct window *w) {              /* from the taskbar: the last note, or a new one */
     (void)w;
     if (text && name[0]) return;
-    for (int i = MAX_FILES - 1; i >= 0; i--) if (files[i].used == 1 && files[i].size < 4096 && load(files[i].name)) return;
+    for (int i = MAX_FILES - 1; i >= 0; i--) {
+        size_t l = strlen(files[i].name);
+        if (files[i].used == 1 && l > 4 && !strcmp(files[i].name + l - 4, ".txt") && load(files[i].name)) return;
+    }
     fs_write("note.txt", "", 0);
     load("note.txt");
 }

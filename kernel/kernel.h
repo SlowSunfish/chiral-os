@@ -101,7 +101,8 @@ void fs_unlock(void);
 /* A few settings live in the disk's header, where no file command can see them. */
 struct settings { u8 link_key[32]; char link_name[16]; u8 has_key, link_on;
     u8 ui_used, ui_light, ui_accent, ui_motion, ui_speed, ui_left, ui_blur, ui_open, ui_tour, ui_often[8];     /* the desktop */
-    u8 unused[45]; };
+    u8 ui_place[7][4], ui_where[7], ui_widget[4], ui_quiet, ui_contrast;    /* windows (in 8 dots), widgets */
+    u8 unused[4]; };
 extern struct settings settings;
 bool settings_save(void);
 /* These return NULL on success, or what went wrong. */
@@ -156,6 +157,7 @@ void link_remote(char *line);                       /* "NAME COMMAND" */
 /* --- clip.c -------------------------------------------------------------- */
 #define MAX_CLIP 4096
 size_t clip_get(char *out);                         /* out has room for MAX_CLIP */
+extern volatile u32 clip_changes;                   /* goes up with every copy */
 void clip_set(const char *text, size_t n);          /* what a peer sent us */
 void clip_copy(const char *text, size_t n);         /* what the user copied: tell peers too */
 void link_clip(const char *text, size_t n);

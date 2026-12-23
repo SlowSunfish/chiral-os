@@ -120,11 +120,19 @@ void d_shadow(struct rect r, int radius, int size, int alpha) {
         for (int x = most(r.x - size, on->left); x < least(r.x + r.w + size, on->right); x++) {
             if (dy == 0 && x == r.x + radius && y < r.y + r.h - S(12)) x = r.x + r.w - radius;     /* hidden under the window */
             if (x >= on->right) break;
+            if (x > x1 && x < x2 && dy < n) {       /* along a straight side it is all the same */
+                u32 keep = 256 - (s[dy * n] * alpha >> 8);
+                int end = least(x2, least(r.x + r.w + size, on->right));
+                if (keep < 256) for (; x < end; x++) row[x] = ((row[x] & 0xFF00FF) * keep >> 8 & 0xFF00FF) | ((row[x] & 0xFF00) * keep >> 8 & 0xFF00);
+                x = end - 1;
+                continue;
+            }
             int dx = x < x1 ? x1 - x : x > x2 ? x - x2 : 0;
             if (dx < n && dy < n) dot(&row[x], 0, s[dy * n + dx] * alpha >> 8);
         }
     }
 }
+bool d_rough;
 void d_image(const struct canvas *from, struct rect to, int radius, int alpha) {
     if (alpha <= 0 || to.w < 1 || to.h < 1 || !from->pixels) return;
     radius = clamp(radius, 0, least(MAX_RADIUS, least(to.w, to.h) / 2));
@@ -133,6 +141,7 @@ void d_image(const struct canvas *from, struct rect to, int radius, int alpha) {
     int x1 = most(to.x, on->left), x2 = least(to.x + to.w, on->right), y1 = most(to.y, on->top), y2 = least(to.y + to.h, on->bottom);
     if (x1 >= x2) return;
     u32 xs = (u32)(((u64)(from->width - 1) << 16) / most(to.w - 1, 1)), ys = (u32)(((u64)(from->height - 1) << 16) / most(to.h - 1, 1));
+    int many = xs < 0x18000 ? 1 : least((xs + 0xFFFF) >> 16, 4);
     for (int y = y1; y < y2; y++) {
         u32 *row = on->pixels + (size_t)y * on->pitch;
         bool plain = y >= to.y + radius && y < to.y + to.h - radius;
@@ -145,13 +154,34 @@ void d_image(const struct canvas *from, struct rect to, int radius, int alpha) {
             a = from->pixels + (size_t)line * from->pitch;
             b = line + 1 < (u32)from->height ? a + from->pitch : a;
         }
-        if (same && plain && alpha >= 256) { memcpy(row + x1, a + x1, (x2 - x1) * 4); continue; }
+        if (same && alpha >= 256) {                 /* all but the corners in one go */
+            int e = plain ? 0 : radius, m1 = most(x1, to.x + e), m2 = least(x2, to.x + to.w - e);
+            if (m2 > m1) memcpy(row + m1, a + m1, (m2 - m1) * 4);
+            for (int x = x1; x < x2; x++) { if (x == m1 && m2 > m1) { x = m2; if (x >= x2) break; } int k = covered(c, radius, x - to.x, y - to.y, to.w, to.h); if (k) dot(&row[x], a[x], k); }
+            continue;
+        }
+        if (!same && d_rough && plain && alpha >= 256) {
+            u32 u = (x1 - to.x) * xs;
+            for (int x = x1; x < x2; x++, u += xs) row[x] = a[u >> 16];
+            continue;
+        }
         for (int x = x1; x < x2; x++) {
             u32 v;
             if (same) v = a[x];
-            else {
-                u32 u = (x - to.x) * xs, i = u >> 16, fx = u >> 8 & 255, j = i + 1 < (u32)from->width ? i + 1 : i;
+            else if (many > 1 && !d_rough) {                    /* much smaller: average, so that text stays text */
+                u32 r = 0, g = 0, h = 0, u = (x - to.x) * xs, w = (y - to.y) * ys;
+                for (int m = 0; m < many; m++) for (int n = 0; n < many; n++) {
+                    u32 px = (u + n * xs / many) >> 16, py = (w + m * ys / many) >> 16;
+                    u32 q = from->pixels[(size_t)least(py, from->height - 1) * from->pitch + least(px, from->width - 1)];
+                    r += q >> 16 & 255; g += q >> 8 & 255; h += q & 255;
+                }
+                v = RGB(r / (many * many), g / (many * many), h / (many * many));
+            } else {
+                u32 u = (x - to.x) * xs, i = u >> 16;
+                if (d_rough) v = a[i]; else {
+                u32 fx = u >> 8 & 255, j = i + 1 < (u32)from->width ? i + 1 : i;
                 v = mix(mix(a[i], a[j], fx), mix(b[i], b[j], fx), fy);
+                }
             }
             int k = plain ? alpha : covered(c, radius, x - to.x, y - to.y, to.w, to.h) * alpha >> 8;
             if (k) dot(&row[x], v, k);
@@ -160,15 +190,16 @@ void d_image(const struct canvas *from, struct rect to, int radius, int alpha) {
 }
 
 /* --- Text ------------------------------------------------------------------- */
-static const struct glyph *glyph(int font, u8 ch) { return &fonts[gfx_scale - 1][font].glyphs[(ch < 32 || ch > 126 ? '?' : ch) - 32]; }
+static const struct font *face(int font) { return font == 4 ? &fonts[1][TITLE] : &fonts[gfx_scale - 1][font]; }
+static const struct glyph *glyph(int font, u8 ch) { return &face(font)->glyphs[(ch < 32 || ch > 126 ? '?' : ch) - 32]; }
 int text_width(int font, const char *s, int n) {
     int w = 0;
     for (int i = 0; s[i] && i != n; i++) w += glyph(font, s[i])->advance;
     return (w + 15) / 16;
 }
-int text_height(int font) { return fonts[gfx_scale - 1][font].up + fonts[gfx_scale - 1][font].down; }
+int text_height(int font) { return face(font)->up + face(font)->down; }
 int d_text(int font, int x, int y, const char *s, u32 color, int alpha) {
-    const struct font *f = &fonts[gfx_scale - 1][font];
+    const struct font *f = face(font);
     int pen = x * 16;
     y += f->up;
     for (; *s; s++) {
@@ -284,6 +315,16 @@ void theme_load(void) {
         .text = RGB(0x1A, 0x1D, 0x28), .dim = RGB(0x62, 0x6A, 0x7E), .line = RGB(0xD9, 0xDD, 0xE7), .glass = RGB(0xF8, 0xF9, 0xFD),
         .wall_top = RGB(0xCF, 0xDC, 0xF8), .wall_bottom = RGB(0xF3, 0xE9, 0xF4), .wall_a = RGB(0xB3, 0xA2, 0xF5), .wall_b = RGB(0x8F, 0xD9, 0xDC) };
     T = settings.ui_light ? light : dark;
+    if (settings.ui_contrast) {                     /* for eyes that need it: nothing in between */
+        u32 paper = settings.ui_light ? 0xFFFFFF : 0, ink = settings.ui_light ? 0 : 0xFFFFFF;
+        T.window = T.bar = T.glass = paper; T.card = T.field = mix(paper, ink, 30);
+        T.text = ink; T.dim = mix(ink, paper, 40); T.line = mix(ink, paper, 90);
+    }
+    /* The wallpaper follows the day: rose in the morning, clear at noon, pink and blue at dusk. */
+    int hour = clock_read().hour;
+    if (hour >= 6 && hour < 11) T.wall_a = mix(T.wall_a, RGB(0xE0, 0x6A, 0x9A), 90);
+    else if (hour >= 11 && hour < 17) T.wall_a = mix(T.wall_a, RGB(0x3F, 0x8C, 0xF0), 90);
+    else if (hour >= 17 && hour < 21) { T.wall_a = mix(T.wall_a, RGB(0xE0, 0x5A, 0x7C), 90); T.wall_b = mix(T.wall_b, RGB(0x3A, 0x5C, 0xD8), 110); }
     accent = accents[settings.ui_accent % 5];
 }
 
@@ -291,11 +332,6 @@ void theme_load(void) {
 static int glow(int x, int y, int cx, int cy, int size) {      /* 0-256, soft */
     long dx = x - cx, dy = y - cy, d = (dx * dx + dy * dy) * 256 / ((long)size * size);
     return d >= 256 ? 0 : (int)((256 - d) * (256 - d) >> 8);
-}
-static void ball(int x, int y, int r, u32 color, int alpha) {
-    for (int i = 0; i < r; i++)                     /* from a dark rim to a bright spot up left */
-        d_round((struct rect){ x - r + i * 6 / 10, y - r + i * 6 / 10, 2 * r - 2 * i + i / 5, 2 * r - 2 * i + i / 5 }, r - i,
-                mix(mix(color, 0, 90), mix(color, 0xFFFFFF, 110), i * 256 / r), alpha);
 }
 void wallpaper_make(struct canvas *c) {
     int w = c->width, h = c->height, big = most(w, h);
@@ -321,27 +357,6 @@ void wallpaper_make(struct canvas *c) {
         }
     }
     kfree(line);
-    struct canvas *old = on;
-    on = c;
-    int cy = h * 46 / 100, a = settings.ui_light ? 200 : 150;
-    for (int side = -1; side <= 1; side += 2) {     /* a molecule, and its mirror image */
-        #define X(n) (w / 2 + side * S(n))
-        #define Y(n) (cy + S(n))
-        u32 bond = mix(T.wall_top, T.dim, 170);
-        d_line(X(120), Y(0), X(120), Y(-84), S(6), bond, a);
-        d_line(X(120), Y(0), X(56), Y(42), S(6), bond, a);
-        d_line(X(120), Y(0), X(146), Y(76), S(6), bond, a);
-        d_line(X(120), Y(0), X(184), Y(16), S(6), bond, a);
-        ball(X(120), Y(-84), S(20), RED, a);
-        ball(X(184), Y(16), S(16), GREEN, a);
-        ball(X(120), Y(0), S(29), mix(T.dim, T.wall_a, 100), a);
-        ball(X(56), Y(42), S(19), accents[0], a);
-        ball(X(146), Y(76), S(24), AMBER, a);
-        #undef X
-        #undef Y
-    }
-    for (int y = cy - S(120); y < cy + S(120); y += S(10)) d_round((struct rect){ w / 2, y, gfx_scale, S(5) }, 0, T.text, 70);
-    on = old;
 }
 
 /* --- Icons: one grid, one line width, one corner ---------------------------- */

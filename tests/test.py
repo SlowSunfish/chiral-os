@@ -92,6 +92,7 @@ def test(arch):
     for mb in 8, 3000:
         vm = start(arch, image, mb); vm.run('calc 6*7', '\n42'); vm.quit(); check(f'works with {mb} MB of memory')
 
+clamp = lambda v, lo, hi: max(lo, min(v, hi))
 def test_desktop(arch, image, **more):
     print('\nDesktop on ' + arch)
     global vm
@@ -141,13 +142,37 @@ def test_desktop(arch, image, **more):
     vm.click(*vm.dock(3)); time.sleep(.6); vm.run('calc 6*7', '\n42'); check('the terminal still works', not vm.windows()['Terminal'][5])
     vm.click(vm.pixels()[0] - 108, vm.height - 22); time.sleep(.5); vm.shot('quick-' + arch); vm.press('esc'); time.sleep(.3)
 
+    # The taskbar's pictures and lists, three desktops, tiles, layouts, widgets, and what was copied.
+    wide, bar = vm.pixels()[0], vm.height - 22
+    vm.point(500, 60); time.sleep(.4); vm.point(*vm.dock(3)); time.sleep(1); vm.shot('peek-' + arch); x, y = vm.dock(3)
+    vm.click(clamp(x - 12 + 45 - 112, 8, wide - 232) + 224 - 19, vm.height - 44 - 178 + 17); time.sleep(.6); check('resting on a taskbar button shows the window, and its x closes it', not is_open('Terminal'))
+    vm.point(*vm.dock(2)); time.sleep(1); n = vm.windows()['Notes']; vm.point(n[0] + 100, n[1] + 18); vm.button(1); vm.point(n[0] + 120, n[1] + 28); vm.button(0); time.sleep(.6); n = vm.windows()['Notes']; vm.point(600, 600); time.sleep(.3)
+    check('let go of a window, and it stays, even if a preview was open', vm.windows()['Notes'][:2] == n[:2], n)
+    vm.press('ctrl-alt-right'); time.sleep(.8); vm.click(*vm.dock(4)); time.sleep(.8); check('a second desktop, with its own windows', vm.windows()['Monitor'][8] == 1 and vm.windows()['Notes'][8] == 0)
+    x, y, w, h = vm.windows()['Monitor'][:4]; vm.point(x + w - 70, y + 18); time.sleep(1); vm.shot('layouts-' + arch)
+    left = clamp(x + w - 70 - 174, 8, wide - 356); vm.click(left + 12 + 20, y + 34 + 37); time.sleep(.8); n = vm.windows()['Monitor']; check('pick a layout: the left half', n[0] == 8 and n[2] == (wide - 24) // 2, n)
+    vm.click(200, 26, 2); time.sleep(.4); vm.click(230, 26 + 6 + 15 + 90); time.sleep(.8); check('a window becomes a small floating tile', vm.windows()['Monitor'][7]); vm.shot('tile-' + arch)
+    vm.press('ctrl-alt-left'); time.sleep(.8); check('the tile follows to the other desktop', vm.number('space') == 0); vm.click(wide - 100, vm.height - 44 - 60); time.sleep(.8); n = vm.windows()['Monitor']; check('a click makes it a window again, here', not n[7] and n[8] == 0 and n[2] == (wide - 24) // 2, n)
+    vm.click(*vm.dock(1)); time.sleep(.5); vm.press('meta_l-right'); time.sleep(.8); a, b = vm.windows()['Monitor'], vm.windows()['Files']; edge = b[0]
+    vm.click(*vm.dock(4)); time.sleep(.4); vm.point(a[0] + a[2] - 1, 300); vm.button(1); vm.point(a[0] + a[2] - 41, 300); vm.button(0); time.sleep(.6)
+    n, m = vm.windows()['Monitor'], vm.windows()['Files']; check('two windows side by side share the line between them', n[2] == a[2] - 40 and m[0] == edge - 40 and m[0] + m[2] == b[0] + b[2], (a, b, n, m))
+    x, y, w, h = n[:4]; vm.click(x + w - 22, y + 18); time.sleep(.5)
+    key('ctrl-spc'); vm.type('5 km in miles\n'); time.sleep(.4); vm.run_hidden('paste', '3.11 mi'); check('search converts units')
+    key('meta_l-v'); vm.shot('clips-' + arch); key('down'); vm.press('ret'); time.sleep(.5); vm.run_hidden('paste', '\n145'); check('what was copied before comes back')
+    vm.click(wide - 40, bar); time.sleep(.5); vm.shot('calendar-' + arch); vm.press('esc'); time.sleep(.3)
+    vm.run_hidden('write todo.txt feed the cat', 'chiral>'); key('ctrl-alt-right'); time.sleep(.8)
+    vm.click(500, 300, 2); time.sleep(.4); vm.click(530, 300 + 6 + 15 + 90); time.sleep(1.4); vm.shot('widget-' + arch); vm.click(wide - 16 - 280 + 25, 16 + 51); time.sleep(.5)
+    vm.run_hidden('cat todo.txt', 'x feed the cat'); check('check something off in the to-do widget'); key('ctrl-alt-left'); time.sleep(.6)
+
     # Redrawing only what changed must give the same picture as redrawing everything.
     r = random.Random(3)
     for _ in range(40):
         vm.cmd(f'mouse_move {r.randrange(-300, 300)} {r.randrange(-250, 250)}'); vm.cmd(f'mouse_button {r.choice([0, 0, 1])}'); time.sleep(.03)
-        if r.random() < .15: vm.press(r.choice(['f3', 'ctrl-spc', 'esc', 'alt-tab']))
+        if r.random() < .15: vm.press(r.choice(['f3', 'ctrl-spc', 'esc', 'alt-tab', 'ctrl-alt-left', 'ctrl-alt-right', 'meta_l-v']))
     vm.button(0); vm.press('esc', 'esc'); vm.run_hidden('bar off', 'chiral>'); time.sleep(7)
     if vm.number('overview') & 255: vm.press('f3')
+    if is_open('Monitor'): x, y = vm.dock(4); vm.click(x, y, 2); time.sleep(.4); vm.click(x + 40, y - 21); time.sleep(.5)     # its graph never stands still
+    check('Monitor can be closed from its taskbar button', not is_open('Monitor'))
     vm.point(vm.pixels()[0] - 300, vm.height - 3); time.sleep(1); a = vm.pixels()
     vm.poke('test_redraw', 1)
     for _ in range(8):                      # a text cursor may blink in between; anything else that differs stays different
@@ -155,7 +180,10 @@ def test_desktop(arch, image, **more):
         if not off: break
     check('repairing gives the same picture as drawing it all', not off, off and f'{len(off)} dots differ, x {min(i % a[0] for i in off)}-{max(i % a[0] for i in off)}, y {off[0] // a[0]}-{off[-1] // a[0]}')
     drawn, began = vm.number('frames_drawn'), time.time(); time.sleep(3); check('draws nothing while nothing moves', vm.number('frames_drawn') - drawn < 60, vm.number('frames_drawn') - drawn)
-    vm.quit(); vm = start(arch, image, memory=256, **more); time.sleep(1.8); check('remembers which apps were open', is_open('Files') and not is_open('Welcome'), vm.windows())
+    vm.click(*vm.dock(2)); time.sleep(.8); n = vm.windows()['Notes']
+    if n[5] or not n[4]: vm.click(*vm.dock(2)); time.sleep(.8); n = vm.windows()['Notes']
+    vm.point(n[0] + 100, n[1] + 18); vm.button(1); vm.point(500, 150); vm.button(0); time.sleep(.8); was = vm.windows()['Notes']; vm.quit(); vm = start(arch, image, memory=256, **more); time.sleep(1.8); check('remembers which apps were open', is_open('Files') and not is_open('Welcome'), vm.windows())
+    n = vm.windows()['Notes']; check('and where', all(abs(n[i] - was[i]) <= 8 for i in range(4)) and n[8] == was[8], (was, n)); vm.shot('again-' + arch)
     vm.type('clear\n') ; vm.run_hidden('desktop off', 'chiral>'); time.sleep(.6); after = int(re.search(r'using (\d+) KB', vm.run('mem', 'heap')).group(1)); check(f'desktop off gives its memory back: {used} to {after} KB', used - after > 6000)
     vm.type('clear\n'); vm.type('desktop on\n'); time.sleep(2); vm.run_hidden('crash null', 'Restart'); time.sleep(.6); p = vm.pixels(); check('a crash takes over the whole screen', p[2][:3] == b'\xc2\x38\x4a', p[2][:3]); vm.quit()
 

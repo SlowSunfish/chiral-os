@@ -24,6 +24,7 @@ void monitor_sample(void) {
     spring_to(&cpu_now, busy);
     if (windows[A_MONITOR].open) window_changed(A_MONITOR);
 }
+void monitor_now(int *cpu, int *memory) { *cpu = cpu_past[SAMPLES - 1]; *memory = mem_past[SAMPLES - 1]; }
 static void graph(struct rect r, const char *title, const char *value, const u8 *past, u32 color) {
     d_round(r, S(8), T.card, 256);
     d_text(SMALL, r.x + S(12), r.y + S(10), title, T.dim, 256);
@@ -66,7 +67,7 @@ const struct app app_monitor = { "Monitor", I_MONITOR, 480, 340, false, NULL, dr
 /* --- Settings: everything happens at once, there is no Save ------------------------- */
 struct choice { struct rect r; int count; struct spring x; };
 static struct choice motion_choice, speed_choice, side_choice;
-static struct toggle glass_toggle, link_toggle;
+static struct toggle glass_toggle, link_toggle, contrast_toggle;
 static struct rect theme_card[2], swatch[5], tour_link;
 static int theme_hover = -1;
 static void d_choice(struct choice *c, struct rect r, const char *const *names, int count, int now) {
@@ -81,7 +82,12 @@ static void d_choice(struct choice *c, struct rect r, const char *const *names, 
     for (int i = 0; i < count; i++) d_text_mid(BODY, (struct rect){ r.x + i * w, r.y, w, r.h }, names[i], i == now ? T.text : T.dim, 256);
 }
 static int choice_at(const struct choice *c, int x, int y) { return inside(c->r, x, y) ? clamp((x - c->r.x) / (c->r.w / c->count), 0, c->count - 1) : -1; }
+static int row_n;
+int settings_row = -1;                              /* found by search: this row lights up */
+struct spring settings_flash = { .kind = FADE };
 static void row(struct rect r, int y, const char *what, const char *more) {
+    if (y - r.y < S(130)) row_n = 0;
+    if (row_n++ == settings_row && P(settings_flash) > 0) d_round((struct rect){ r.x + S(12), y - S(4), r.w - S(24), S(44) }, S(8), accent, clamp(P(settings_flash), 0, 256) * 110 >> 8);
     d_text(BODY, r.x + S(24), y + S(6), what, T.text, 256);
     if (more) d_text(SMALL, r.x + S(24), y + S(24), more, T.dim, 256);
 }
@@ -120,6 +126,8 @@ static void draw_settings(struct window *w, struct rect r) {
     y += S(50);
     row(r, y, "Frosted glass", "Turn off on a slow computer"); d_toggle(&glass_toggle, right - S(40), y + S(8), shell_blur()); AT(glass_toggle);
     y += S(50);
+    row(r, y, "High contrast", "Pure black and white, stronger lines"); d_toggle(&contrast_toggle, right - S(40), y + S(8), settings.ui_contrast); AT(contrast_toggle);
+    y += S(50);
     struct link_peer p;
     int n = link_peers(&p, 1);
     if (link_is_on()) ksnprintf(s, sizeof s, n ? "%s, linked with %s" : "%s, linked with nobody yet", settings.link_name, p.name);
@@ -147,15 +155,16 @@ static void mouse_settings(struct window *w, enum mouse_kind kind, int x, int y)
     if ((k = choice_at(&side_choice, x, y)) >= 0) { settings.ui_left = k == 0; for (int i = 0; i < APPS; i++) windows[i].dirty = true; }
     if (inside(glass_toggle.r, x, y)) { shell_quick(3); return; }
     if (inside(link_toggle.r, x, y)) { shell_quick(1); return; }
+    if (inside(contrast_toggle.r, x, y)) { settings.ui_contrast = !settings.ui_contrast; shell_theme_changed(); return; }
     if (inside(tour_link, x, y)) { settings.ui_tour = tour = 0; window_open(A_WELCOME); }
     w->dirty = true;
     settings_save();
 }
 static bool tick_settings(struct window *w) {
     (void)w;
-    return spring_step(&motion_choice.x) | spring_step(&speed_choice.x) | spring_step(&side_choice.x) | spring_step(&glass_toggle.knob) | spring_step(&link_toggle.knob);
+    return spring_step(&motion_choice.x) | spring_step(&speed_choice.x) | spring_step(&side_choice.x) | spring_step(&glass_toggle.knob) | spring_step(&link_toggle.knob) | spring_step(&contrast_toggle.knob) | spring_step(&settings_flash);
 }
-const struct app app_settings = { "Settings", I_SETTINGS, 480, 430, true, NULL, draw_settings, mouse_settings, NULL, NULL, tick_settings, NULL };
+const struct app app_settings = { "Settings", I_SETTINGS, 480, 480, true, NULL, draw_settings, mouse_settings, NULL, NULL, tick_settings, NULL };
 
 /* --- Welcome: four things to do, not to read ------------------------------------------ */
 static struct button welcome_button;
