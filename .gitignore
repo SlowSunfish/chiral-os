@@ -1,0 +1,4 @@
+build/
+*.img
+*.elf
+__pycache__/

@@ -1,0 +1,13 @@
+/* Where the hardware-specific startup code hands over. Start reading here. */
+#include "kernel.h"
+
+void kmain(void) {
+    screen_init();
+    memory_init();
+    tasks_init();
+    cpu_init();             /* from here on, interrupts are on */
+    display_start();
+    fs_init();
+    bar_start();
+    shell();
+}
