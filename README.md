@@ -23,10 +23,16 @@ They find each other in about a second. Link stays on after a restart until you 
 
 It works the way you expect: a taskbar with a start menu, your open windows, and the clock. Files and Trash are on the desktop. A short tour shows the rest.
 
-- **Start menu** (click it, or press Super or Ctrl+Space): type to find apps, files, settings, and actions. It forgives typos and does math.
-- **Windows:** drag one to an edge or corner to snap it. Alt+Tab switches, F3 shows them all.
+- **Start menu** (click it, or press Super or Ctrl+Space): type to find apps, files, settings, and actions. It forgives typos, does math, and converts units like `5 km in miles`.
+- **Windows:** drag one to an edge or corner to snap it. Rest on its full-size button for more layouts. Alt+Tab switches, F3 shows them all.
+- **Three desktops:** Ctrl+Alt+arrow, or the little screens by the clock. Right-click a window's title to move it, keep it on top, or shrink it to a floating tile.
+- **Taskbar:** rest on a button to see its window. Right-click it for recent files.
+- **Copied before:** Super+V lists what you copied. Click the clock for a calendar.
+- **Widgets:** right-click the desktop to add a clock, calendar, to-do list, or system meter.
 - **Undo:** deleting and renaming can be undone with Ctrl+Z. Deleted files wait in the Trash.
-- **Yours:** light or dark, five colors, and how much things move. Your open apps come back after a restart.
+- **Yours:** light or dark, five colors, and how much things move. Your open apps come back where you left them.
+
+[Every planned desktop feature, and what is still missing](docs/DESKTOP.md)
 
 QEMU grabs your mouse when you click in its window. Press **Ctrl+Alt+G** to get it back.
 
