@@ -98,9 +98,10 @@ def test_desktop(arch, image, **more):
     vm = start(arch, image, **more); time.sleep(.6)
     bar = vm.height - 16
     used = int(re.search(r'using (\d+) KB', vm.run('mem', 'heap')).group(1)); check(f'uses {used} KB with the desktop', used < MAX_MEMORY_KB)
+    if arch == 'arm64': vm.type('clear\n'); [vm.cmd('sendkey ' + k) for k in ('e', 'c', 'h', 'o', 'spc', 'shift-h', 'i', 'ret')]; vm.wait('\nHi'); check('a real keyboard')
     check('the mouse moves the pointer', vm.point(300, 200) == (300, 200))
     vm.click(230, bar); check('open a window from the taskbar', vm.windows()['Files'][4])
-    vm.click(320, bar); check('and another', vm.windows()['System'][4]); vm.shot('desktop')
+    vm.click(320, bar); check('and another', vm.windows()['System'][4]); vm.shot('desktop-' + arch)
     x, y, w, h, _ = vm.windows()['Files']
     vm.point(x + 60, y - 12); vm.button(1); vm.cmd('mouse_move -90 40'); vm.settle(); vm.cmd('mouse_move -90 40'); vm.settle(); vm.button(0)
     now = vm.windows()['Files']; check('drag a window by its title', now[:2] == (x - 180, y + 80), f'{(x, y)} {now}')
@@ -123,7 +124,7 @@ def test_desktop(arch, image, **more):
         while vm.windows()[name][4]: vm.click(at, bar)
     a = vm.pixels()
     vm.type('clear\n'); vm.type('desktop off\n'); time.sleep(.5); check('desktop off: only text', b'\x5f\xe6\xf2' not in vm.pixels()[2][-a[0] * 3 * 30:])
-    after = int(re.search(r'using (\d+) KB', vm.run('mem', 'heap')).group(1)); check(f'and light again: {after} KB', after < used / 2)
+    after = int(re.search(r'using (\d+) KB', vm.run('mem', 'heap')).group(1)); check(f'and gives its memory back: {used} to {after} KB', used - after > 2900)
     vm.type('clear\n'); vm.type('desktop on\nclear\n'); time.sleep(1); vm.point(3, 3); vm.type('ls\n'); time.sleep(.4)
     vm.type('clear\n'); time.sleep(.3); a2 = vm.pixels()
     vm.type('desktop off\n'); time.sleep(.4); vm.type('desktop on\nclear\n'); time.sleep(1); vm.point(3, 3); time.sleep(.3)
@@ -153,6 +154,11 @@ try:
     image = pc_disk('desk.img')
     vm = start('x86_64', image); vm.run('write notes.txt hello', 'chiral>'); time.sleep(.3); vm.quit()
     test_desktop('x86_64', image)
+    image = new_disk('desk-arm.img')
+    vm = start('arm64', image); vm.run('write notes.txt hello', 'chiral>'); time.sleep(.3); vm.quit()
+    test_desktop('arm64', image, extra=['-device', 'ramfb', '-device', 'virtio-keyboard-device', '-device', 'virtio-mouse-device'])
+    vm = start('arm64', image, extra=['-device', 'ramfb', '-device', 'virtio-tablet-device']); vm.place(.5, .25); time.sleep(.3)
+    check('a pointer that says where it is, not how far it moved', vm.settle() == (640, 200), vm.settle()); vm.quit()
     test_uefi()
     print(f'\nAll {count()} checks passed.')
 finally:

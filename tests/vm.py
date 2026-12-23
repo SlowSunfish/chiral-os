@@ -32,7 +32,7 @@ class VM:
         if cable or direct: args += ['-netdev', 'socket,id=n,' + (direct or f'connect=127.0.0.1:{cable}'), '-device', f'virtio-net-{bus},netdev=n,mac=52:54:00:00:00:{mac:02x}']
         else: args += ['-nic', 'none']
         self.started = time.time()
-        self.p = subprocess.Popen(args + [*extra] + ['-m', str(memory), '-display', 'none', '-monitor', f'unix:{mon},server,nowait'])
+        self.p = subprocess.Popen(args + [*extra] + ['-m', str(memory), '-display', 'none', '-monitor', f'unix:{mon},server,nowait', '-qmp', f'unix:{mon}2,server,nowait'])
         self.s = self.connect(mon)
         self.reply()
         self.output = b''
@@ -86,7 +86,7 @@ class VM:
         self.type(line + '\n')
         return self.wait(expect)
     def shot(self, name):
-        if SHOTS and self.arch == 'x86_64': self.cmd(f'screendump "{SHOTS}/{name}.ppm"')
+        if SHOTS: self.cmd(f'screendump "{SHOTS}/{name}.ppm"')
     def settle(self):
         last = None
         while (now := (self.number('mouse_x'), self.number('mouse_y'))) != last: last = now; time.sleep(.08)
@@ -100,6 +100,13 @@ class VM:
                 self.cmd(f'mouse_move {part(x - at[0])} {part(y - at[1])}'); time.sleep(.02)
             at = self.settle()
         return at
+    def place(self, x, y):                  # for a tablet: 0 to 1 across the screen
+        import json
+        s = self.connect(os.path.join(self.dir, 'mon2')); s.recv(9999)
+        event = lambda axis, v: {'type': 'abs', 'data': {'axis': axis, 'value': int(v * 32768)}}
+        for m in {'execute': 'qmp_capabilities'}, {'execute': 'input-send-event', 'arguments': {'events': [event('x', x), event('y', y)]}}:
+            s.sendall(json.dumps(m).encode() + b'\n'); assert b'return' in s.recv(9999)
+        s.close()
     def button(self, down): self.cmd(f'mouse_button {int(down)}'); time.sleep(.12)
     def click(self, x, y): self.point(x, y); self.button(1); self.button(0); time.sleep(.15)
     def windows(self):                      # title -> x, y, w, h, open; from struct window in apps/desktop.c

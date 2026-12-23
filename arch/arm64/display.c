@@ -1,5 +1,5 @@
-/* The ARM version has no graphics yet, so its screen and keyboard are a
- * terminal on the serial port. A small task compares the screen with what the
+/* Without a graphics card (see ramfb.c), the screen and keyboard are a
+ * terminal on the serial port. With one, the serial port only carries logs. A small task compares the screen with what the
  * terminal already shows and sends only what changed. */
 #include "arm.h"
 
@@ -54,10 +54,10 @@ void display_flush(void) {
 static void display_task(int unused) { (void)unused; for (;;) { display_flush(); task_sleep(3); } }
 
 void display_init(void) { send_text("\033[0m\033[2J"); }
-void display_start(void) { task_spawn("terminal", display_task, 0); }
+void display_start(void) { if (!gfx_on) task_spawn("terminal", display_task, 0); }
 void display_cell(int r, int c, u8 ch, u8 attr) { (void)r; (void)c; (void)ch; (void)attr; }
 void display_cursor(int r, int c, bool visible) { cursor_r = r; cursor_c = c; cursor_on = visible; }
-void debug_putc(char c) { (void)c; }        /* the serial port is busy being the screen */
+void debug_putc(char c) { if (gfx_on) send(c); }        /* else the serial port is busy being the screen */
 
 /* Terminals send arrows and friends as ESC [ and a letter or a number. */
 void uart_listen(void) { REG(UART + 0x30) = 0x301; REG(UART + 0x38) = 1 << 4 | 1 << 6; }

@@ -1,5 +1,5 @@
 #pragma once
-#include "../../kernel/kernel.h"
+#include "../../kernel/gfx.h"
 /* Devices are at fixed addresses on QEMU's "virt" machine. */
 #define REG(address) (*(volatile u32 *)(address))
 #define GIC_DIST 0x08000000UL       /* interrupt controller */

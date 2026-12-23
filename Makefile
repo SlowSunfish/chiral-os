@@ -10,7 +10,7 @@ ARCH ?= x86_64
 APPS ?= calc desktop edit primes snake spin
 # Drivers that are separate files, loaded only on computers that need them.
 LOADABLE ?= random
-DRIVERS  = hardware loader net virtio
+DRIVERS  = hardware loader net virtio virtio_input
 
 # THE LIMIT. The build stops if the kernel and apps grow past this. The limits
 # for memory and startup time are at the top of tests/test.py.

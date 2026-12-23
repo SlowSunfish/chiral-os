@@ -116,6 +116,7 @@ static const char *describe(const struct device *d, const char **driver) {
     switch (d->virtio) {
     case 1: *driver = "built in"; return "Network card";
     case 2: *driver = "built in"; return "Disk";
+    case 18: *driver = "built in"; return "Keyboard or mouse";
     case 4: *driver = wanted[0].loaded ? "random (loaded)" : "random (missing)"; return "Random number generator";
     }
     switch (d->class) {

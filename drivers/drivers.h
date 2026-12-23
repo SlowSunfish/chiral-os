@@ -30,6 +30,9 @@ extern u8 net_mac[6];
 void net_send(const void *frame, size_t n);
 size_t net_receive(void *frame);                        /* 0 if nothing arrived */
 
+/* --- virtio_input.c ------------------------------------------------------- */
+void input_start(void);
+
 /* --- loader.c ------------------------------------------------------------ */
 void drivers_init(void);
 
