@@ -5,8 +5,11 @@ static volatile int queue[128];
 static volatile u32 head, tail;
 
 void key_push(int k) {
-    u64 f = lock();
     random_key_pressed();
+    if (!desktop_char(k)) key_deliver(k);   /* the desktop decides which window it is for */
+}
+void key_deliver(int k) {
+    u64 f = lock();
     if (head - tail < 128) { queue[head % 128] = k; head++; }
     unlock(f);
 }
@@ -38,6 +41,7 @@ static const char shifted[84] =
 
 void key_event(int key, bool down) {
     static bool shift, ctrl, caps;
+    if (desktop_key(key, down)) return;
     if (key == K_CTRL) { ctrl = down; return; }
     if (key == K_SHIFT_LEFT || key == K_SHIFT_RIGHT) { shift = down; return; }
     if (!down) return;

@@ -101,5 +101,8 @@ bool gfx_start(void) {
 
 /* Stand-ins, for when the desktop is left out of the build. */
 __attribute__((weak)) void desktop_start(void) {}
-__attribute__((weak)) void pointer_moved(int dx, int dy, bool down) { (void)dx; (void)dy; (void)down; }
-__attribute__((weak)) void pointer_at(int x, int y, bool down) { (void)x; (void)y; (void)down; }
+__attribute__((weak)) void pointer_moved(int dx, int dy, int buttons) { (void)dx; (void)dy; (void)buttons; }
+__attribute__((weak)) void pointer_at(int x, int y, int buttons) { (void)x; (void)y; (void)buttons; }
+__attribute__((weak)) void pointer_wheel(int notches) { (void)notches; }
+__attribute__((weak)) bool desktop_key(int key, bool down) { (void)key; (void)down; return false; }
+__attribute__((weak)) bool desktop_char(int key) { (void)key; return false; }

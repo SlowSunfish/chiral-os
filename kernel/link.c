@@ -54,6 +54,8 @@ static struct request { bool used, done, failed; u32 peer, id; u8 *reply; size_t
 static struct job { bool used; u32 peer, id, kind; u8 *data; u32 n; } jobs[MAX_JOBS];
 
 static volatile bool on;
+volatile u32 link_files_received, link_clips_received;
+char link_last_file[MAX_NAME];
 static bool running;
 static u8 my_hello[16];
 static u64 sent;                                /* never repeats, whoever we talk to */
@@ -176,6 +178,7 @@ static void do_job(int slot) {
             else e = same ? NULL : fs_write(name, j->data + start, j->n - start);
             fs_unlock();
         }
+        if (!e) { strlcpy(link_last_file, name, MAX_NAME); link_files_received++; }
         if (e) reply_error(j, e); else reply(j, false, "", 0);
     }
     kfree(j->data);
@@ -191,7 +194,7 @@ static void deliver(struct peer *p, u32 id, u32 kind, u32 reply_to, u8 *data, u3
             r->reply = data; r->n = n; r->done = true;
             return;
         }
-    } else if (kind == LINK_CLIP) clip_set((char *)data, n);
+    } else if (kind == LINK_CLIP) { clip_set((char *)data, n); link_clips_received++; }
     else if (kind == LINK_RUN || kind == LINK_PUT || kind == LINK_GET) {
         for (int i = 0; i < MAX_JOBS; i++) {
             if (jobs[i].used) continue;
@@ -402,6 +405,13 @@ static const char *start(void) {
     return NULL;
 }
 static void stop(void) { on = false; while (running) task_sleep(1); }
+bool link_is_on(void) { return on; }
+const char *link_turn(bool yes) {
+    const char *e = NULL;
+    if (yes) e = start(); else stop();
+    if (!e) { settings.link_on = yes; settings_save(); }
+    return e;
+}
 void link_init(void) { if (settings.link_on) start(); }
 
 /* --- What the rest of the system uses -------------------------------------- */
@@ -482,22 +492,27 @@ void link_remote(char *line) {
         kfree(out);
     }
 }
-static void cmd_send(char *file) {
-    char *to = split(file), *force = split(to);
+const char *link_send_file(u32 peer, const char *file, bool replace) {
     fs_lock();
     struct file *f = fs_find(file);
     size_t name = f ? strlen(file) : 0, n = f ? 1 + name + 1 + f->size : 0;
     u8 *m = n ? kmalloc(n) : NULL;
-    if (m) { m[0] = *force == '!'; memcpy(m + 1, file, name + 1); memcpy(m + 2 + name, fs_data(f), f->size); }
+    if (m) { m[0] = replace; memcpy(m + 1, file, name + 1); memcpy(m + 2 + name, fs_data(f), f->size); }
     fs_unlock();
-    if (!m) { error("send", f ? "out of memory" : "no such file"); return; }
-    u32 id = find("send", to);
+    if (!m) return f ? "out of memory" : "no such file";
     u8 *out; size_t size;
-    if (id) {
-        const char *e = link_request(id, LINK_PUT, m, n, &out, &size);
-        if (e) error("send", e); else { kfree(out); kprintf("Sent %s to %s\n", file, to); }
-    }
+    const char *e = link_request(peer, LINK_PUT, m, n, &out, &size);
+    if (!e) kfree(out);
     kfree(m);
+    return e;
+}
+static void cmd_send(char *file) {
+    char *to = split(file), *force = split(to);
+    if (!fs_find(file)) { error("send", "no such file"); return; }
+    u32 id = find("send", to);
+    if (!id) return;
+    const char *e = link_send_file(id, file, *force == '!');
+    if (e) error("send", e); else kprintf("Sent %s to %s\n", file, to);
 }
 static void cmd_get(char *file) {
     char *from = split(file), *force = split(from);

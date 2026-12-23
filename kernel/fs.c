@@ -46,7 +46,7 @@ const u8 *fs_data(const struct file *f) { return contents[f - files]; }
 
 struct file *fs_find(const char *name) {
     for (int i = 0; i < MAX_FILES; i++)
-        if (files[i].used && !strcmp(files[i].name, name)) return &files[i];
+        if (files[i].used == 1 && !strcmp(files[i].name, name)) return &files[i];
     return NULL;
 }
 
@@ -93,6 +93,33 @@ static const char *remove_file(const char *name) {
 const char *fs_write(const char *name, const void *data, size_t size) {
     fs_lock();
     const char *e = write_file(name, data, size);
+    fs_unlock();
+    return e;
+}
+static const char *change(int slot, int used, const char *name) {
+    struct file *f = &files[slot], old = *f;
+    if (!f->used) return "it is not there any more";
+    if (!*name) return "a file needs a name";
+    struct file *same = fs_find(name);
+    if (used == 1 && same && same != f) return "another file already has that name";
+    f->used = used;
+    if (name != f->name) { memset(f->name, 0, MAX_NAME); strlcpy(f->name, name, MAX_NAME); }
+    if (!save(slot)) { *f = old; return "the disk did not accept the change"; }
+    if (used) return NULL;
+    memset(f, 0, sizeof *f);
+    kfree(contents[slot]);
+    contents[slot] = NULL;
+    return NULL;
+}
+const char *fs_set_state(int slot, int used) {
+    fs_lock();
+    const char *e = change(slot, used, files[slot].name);
+    fs_unlock();
+    return e;
+}
+const char *fs_rename(int slot, const char *name) {
+    fs_lock();
+    const char *e = strlen(name) < MAX_NAME ? change(slot, files[slot].used, name) : "that name is too long";
     fs_unlock();
     return e;
 }

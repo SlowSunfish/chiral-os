@@ -1,6 +1,6 @@
-# Chiral OS 0.4
+# Chiral OS 0.5
 
-A small operating system with its own desktop, for two kinds of computers, built from the same code. With **Chiral Link**, those computers work together as one. No Linux inside, and no outside libraries. The one borrowed part is the lettering, the free [Spleen](https://github.com/fcambus/spleen) font.
+A small operating system with its own desktop, for two kinds of computers, built from the same code. With **Chiral Link**, those computers work together as one. No Linux inside, and no outside libraries. The borrowed part is the lettering: the free fonts [Inter](https://rsms.me/inter/) and [Spleen](https://github.com/fcambus/spleen).
 
 ![The Chiral OS desktop](docs/desktop.png)
 
@@ -8,9 +8,9 @@ Named after chirality: a molecule and its mirror image have the same parts, but 
 
 ## Try Chiral Link on Windows
 
-Save `chiralos-0.4.zip` to Downloads and paste this into PowerShell. It installs the QEMU emulator if you don't have it, then opens two Chiral computers joined by a virtual cable:
+Save `chiralos-0.5.zip` to Downloads and paste this into PowerShell. It installs the QEMU emulator if you don't have it, then opens two Chiral computers joined by a virtual cable:
 
-    $q="$env:ProgramFiles\qemu\qemu-system-x86_64.exe"; if(!(Test-Path $q)){winget install -e --id SoftwareFreedomConservancy.QEMU}; $d="$HOME\Downloads\chiralos-0.4"; if(!(Test-Path $d)){Expand-Archive "$d.zip" "$HOME\Downloads"}; if(!(Test-Path "$d\chiralos-pc2.img")){Copy-Item "$d\chiralos-pc.img" "$d\chiralos-pc2.img"}; $o="-m 128 -rtc base=localtime -device virtio-rng-pci -device virtio-net-pci,netdev=n,mac=52:54:00:00:00:0"; Start-Process $q "${o}1 -netdev socket,id=n,listen=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc.img`""; Start-Sleep 2; Start-Process $q "${o}2 -netdev socket,id=n,connect=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc2.img`""
+    $q="$env:ProgramFiles\qemu\qemu-system-x86_64.exe"; if(!(Test-Path $q)){winget install -e --id SoftwareFreedomConservancy.QEMU}; $d="$HOME\Downloads\chiralos-0.5"; if(!(Test-Path $d)){Expand-Archive "$d.zip" "$HOME\Downloads"}; if(!(Test-Path "$d\chiralos-pc2.img")){Copy-Item "$d\chiralos-pc.img" "$d\chiralos-pc2.img"}; $o="-m 128 -rtc base=localtime -device virtio-rng-pci -device virtio-net-pci,netdev=n,mac=52:54:00:00:00:0"; Start-Process $q "${o}1 -netdev socket,id=n,listen=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc.img`""; Start-Sleep 2; Start-Process $q "${o}2 -netdev socket,id=n,connect=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc2.img`""
 
 1. In the first window: `link key`. It shows a secret code.
 2. In the second window: type that same `link key XXXX-XXXX-XXXX-XXXX`.
@@ -21,7 +21,12 @@ They find each other in about a second. Link stays on after a restart until you 
 
 ## The desktop
 
-Drag windows by their titles, close them with the x, and open them from the taskbar. **Files** opens a file in the editor when you click it. **System** shows memory, CPU, and linked computers. What you type always goes to the terminal.
+It works the way you expect: a taskbar with a start menu, your open windows, and the clock. Files and Trash are on the desktop. A short tour shows the rest.
+
+- **Start menu** (click it, or press Super or Ctrl+Space): type to find apps, files, settings, and actions. It forgives typos and does math.
+- **Windows:** drag one to an edge or corner to snap it. Alt+Tab switches, F3 shows them all.
+- **Undo:** deleting and renaming can be undone with Ctrl+Z. Deleted files wait in the Trash.
+- **Yours:** light or dark, five colors, and how much things move. Your open apps come back after a restart.
 
 QEMU grabs your mouse when you click in its window. Press **Ctrl+Alt+G** to get it back.
 
@@ -73,7 +78,7 @@ The ARM one opens in a window too. Add `TEXT=1` to run it inside the terminal in
 1. **Load only what this computer needs.** Some drivers are separate files, loaded only if the hardware is there.
 2. **Keep the core tiny.** `make APPS="edit calc"` builds without the desktop and the other apps.
 3. **Nothing runs in the background** unless you turned it on or can see it. Link is off until `link on`.
-4. **There is a hard limit:** 128 KB for the kernel, 64 MB of memory, 3 seconds to start.
+4. **There are hard limits:** 320 KB for the kernel, 64 MB of memory, 3 seconds to start. The build or the tests fail if it goes over.
 
 ## Where things are
 
@@ -81,7 +86,8 @@ The ARM one opens in a window too. Add `TEXT=1` to run it inside the terminal in
 |---|---|
 | `kernel/` | the shared core. `link.c` is Chiral Link, and starts with how it works |
 | `drivers/` | drivers both kinds of computer share. `loadable/` holds the separate ones |
-| `apps/` | optional programs. `desktop.c` is the desktop |
+| `apps/` | optional small programs |
+| `desktop/` | the desktop: drawing, motion, windows, and its apps |
 | `arch/` | **the mirror line** (`arch.h`), and the code for each kind of computer. `x86_64/uefi/` starts modern PCs |
 | `tests/` | `make test` runs everything, including attacks on Link |
 

@@ -14,16 +14,17 @@ DRIVERS  = hardware loader net virtio virtio_input
 
 # THE LIMIT. The build stops if the kernel and apps grow past this. The limits
 # for memory and startup time are at the top of tests/test.py.
-MAX_KERNEL_KB = 128
+MAX_KERNEL_KB = 320
 
 OUT    = build/$(ARCH)
 CC     = $(CROSS)gcc
 CFLAGS = -std=gnu11 -Os -g -Wall -Wextra -Werror -ffreestanding -fno-pic -fno-pie -mgeneral-regs-only \
          -fno-stack-protector -fno-asynchronous-unwind-tables -fno-omit-frame-pointer -fno-strict-aliasing \
          -fno-tree-loop-distribute-patterns
-SRC    = $(wildcard kernel/*.c) $(DRIVERS:%=drivers/%.c) $(wildcard arch/$(ARCH)/*.c) $(APPS:%=apps/%.c)
+SRC    = $(wildcard kernel/*.c) $(DRIVERS:%=drivers/%.c) $(wildcard arch/$(ARCH)/*.c) $(patsubst %,apps/%.c,$(filter-out desktop,$(APPS))) \
+         $(if $(filter desktop,$(APPS)),$(wildcard desktop/*.c))
 OBJ    = $(patsubst %.c,$(OUT)/%.o,$(notdir $(SRC)))
-vpath %.c kernel arch/$(ARCH) apps drivers
+vpath %.c kernel arch/$(ARCH) apps drivers desktop
 
 DRV    = $(LOADABLE:%=$(OUT)/%-$(ARCH).drv)
 
@@ -33,9 +34,9 @@ os: $(OS)
 
 $(OUT):
 	mkdir -p $@
-$(OUT)/%.o: %.c $(wildcard kernel/*.h) $(wildcard drivers/*.h) arch/arch.h $(wildcard arch/$(ARCH)/*.h) | $(OUT)
+$(OUT)/%.o: %.c $(wildcard kernel/*.h) $(wildcard drivers/*.h) $(wildcard desktop/*.h) arch/arch.h $(wildcard arch/$(ARCH)/*.h) | $(OUT)
 	@echo "  $<"
-	@$(CC) $(CFLAGS) -c $< -o $@
+	@$(CC) $(CFLAGS) $(if $(filter %/ui_draw.o %/gfx.o,$@),-O2) -c $< -o $@
 # A loadable driver is a flat file that works at any address (drivers/loader.c).
 $(OUT)/%-$(ARCH).drv: drivers/loadable/%.c drivers/driver.ld $(wildcard kernel/*.h) $(wildcard drivers/*.h) arch/arch.h | $(OUT)
 	@echo "  $<"

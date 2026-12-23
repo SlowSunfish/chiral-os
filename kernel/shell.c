@@ -100,7 +100,7 @@ static void cmd_ls(char *a) {
     int n = 0;
     fs_lock();
     for (int i = 0; i < MAX_FILES; i++)
-        if (files[i].used) { kprintf("%6u  %s\n", files[i].size, files[i].name); n++; }
+        if (files[i].used == 1) { kprintf("%6u  %s\n", files[i].size, files[i].name); n++; }
     fs_unlock();
     kprintf("%d file%s, %s\n", n, n == 1 ? "" : "s", fs_on_disk() ? "saved on disk" : "in memory only");
 }

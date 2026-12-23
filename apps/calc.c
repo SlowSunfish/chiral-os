@@ -44,6 +44,12 @@ static long sum(void) {
         v = (long)(op == '+' ? (u64)v + (u64)r : (u64)v - (u64)r);
     }
 }
+bool calc_answer(const char *text, long *out) {     /* for the desktop's search */
+    calc_at = text; calc_error = NULL;
+    *out = sum();
+    skip();
+    return !calc_error && !*calc_at;
+}
 static void cmd_calc(char *a) {
     calc_at = a; calc_error = NULL;
     long v = sum();

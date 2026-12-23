@@ -95,42 +95,69 @@ def test(arch):
 def test_desktop(arch, image, **more):
     print('\nDesktop on ' + arch)
     global vm
-    vm = start(arch, image, **more); time.sleep(.6)
-    bar = vm.height - 16
-    used = int(re.search(r'using (\d+) KB', vm.run('mem', 'heap')).group(1)); check(f'uses {used} KB with the desktop', used < MAX_MEMORY_KB)
-    if arch == 'arm64': vm.type('clear\n'); [vm.cmd('sendkey ' + k) for k in ('e', 'c', 'h', 'o', 'spc', 'shift-h', 'i', 'ret')]; vm.wait('\nHi'); check('a real keyboard')
+    files = lambda: re.findall(r'\d+  (\S+)', vm.run_hidden('ls', 'saved on disk').split(' ls\n')[1])
+    key = lambda *k: (vm.press(*k), time.sleep(.35))
+    is_open = lambda name: vm.windows()[name][4]
+    vm = start(arch, image, memory=256, **more); time.sleep(1.8)
+    used = int(re.search(r'using (\d+) KB', vm.run_hidden('mem', 'heap')).group(1)); check(f'uses {used} KB with the desktop', used < MAX_MEMORY_KB)
+    check('welcomes you the first time', is_open('Welcome')); vm.shot('welcome-' + arch)
+    x, y, w, h = vm.windows()['Welcome'][:4]
     check('the mouse moves the pointer', vm.point(300, 200) == (300, 200))
-    vm.click(230, bar); check('open a window from the taskbar', vm.windows()['Files'][4])
-    vm.click(320, bar); check('and another', vm.windows()['System'][4]); vm.shot('desktop-' + arch)
-    x, y, w, h, _ = vm.windows()['Files']
-    vm.point(x + 60, y - 12); vm.button(1); vm.cmd('mouse_move -90 40'); vm.settle(); vm.cmd('mouse_move -90 40'); vm.settle(); vm.button(0)
-    now = vm.windows()['Files']; check('drag a window by its title', now[:2] == (x - 180, y + 80), f'{(x, y)} {now}')
-    vm.cmd('mouse_move 50 50'); vm.settle(); check('and let go of it', vm.windows()['Files'] == now)
-    x, y = now[:2]
-    vm.run('cat notes.txt', 'chiral>'); names = re.findall(r'\d+  (\S+)', vm.run('ls', 'saved on disk').split(' ls\n')[1])
-    vm.type('clear\n'); vm.click(x + 40, y + 8 + 22 * names.index('notes.txt') + 10); vm.wait('^S save'); check('click a file to edit it')
-    vm.click(x + 40, y + 18); vm.wait('^S save'); check('a second click waits its turn', vm.number('clicks_out') == vm.number('clicks_in')); vm.key('ctrl-q'); time.sleep(.3)
-    vm.click(x + w - 10, y - 12); check('close a window', not vm.windows()['Files'][4])
-    x, y, w, h, _ = vm.windows()['Terminal']; vm.click(x + w - 10, y - 12); check('close the terminal', not vm.windows()['Terminal'][4])
-    vm.click(140, bar); vm.run('calc 6*7', '\n42'); check('open it again, still working', vm.windows()['Terminal'][4])
+    vm.point(x + 60, y + 18); vm.button(1); vm.point(2, vm.height // 2); time.sleep(.3); vm.shot('zone-' + arch); vm.button(0); time.sleep(.6)
+    n = vm.windows()['Welcome']; check('drag a window to the left edge: it snaps there', n[0] == 8 and n[1] == 8, n)
+    vm.point(100, n[1] + 18); vm.button(1); vm.point(400, 200); vm.button(0); time.sleep(.6)
+    check('pull it off: its old size again', vm.windows()['Welcome'][2:4] == (w, h))
+    vm.point(*[vm.windows()['Welcome'][i] + o for i, o in ((0, 60), (1, 18))]); vm.button(1)
+    for _ in range(6): vm.cmd('mouse_move 25 0'); time.sleep(.012)
+    vm.button(0); at = vm.number('mouse_x'); time.sleep(.8); check('throw it: it goes on by itself', vm.windows()['Welcome'][0] + 60 > at + 10, (at, vm.windows()['Welcome']))
+    x, y, w, h = vm.windows()['Welcome'][:4]; vm.click(x + w - 22, y + 18); time.sleep(.4); check('close a window', not is_open('Welcome'))
+
+    key('ctrl-spc'); vm.type('setings'); time.sleep(.3); vm.shot('search-' + arch); vm.type('\n'); time.sleep(.6); check('search forgives a typo', is_open('Settings'))
+    key('ctrl-spc'); vm.type('12*12+1\n'); time.sleep(.3); vm.wait_quiet(); vm.run_hidden('paste', '\n145'); check('search does math, and copies it')
+    before = vm.pixels()[2]; key('ctrl-spc'); vm.type('light mode\n'); time.sleep(1); after = vm.pixels()[2]
+    check('light mode changes the whole screen', sum(after[::997]) > 1.5 * sum(before[::997]))
+    key('ctrl-spc'); vm.type('dark\n'); time.sleep(1)
+
+    key('ctrl-spc'); vm.type('files\n'); time.sleep(.7); check('search opens apps', is_open('Files'))
+    vm.run_hidden('write a1.txt one', 'chiral>'); vm.run_hidden('write a2.txt two', 'chiral>'); time.sleep(.3); start_files = files()
+    vm.type('a'); time.sleep(.2); key('delete'); time.sleep(.4); check('delete a file', 'a1.txt' not in files() or 'a2.txt' not in files())
+    vm.shot('undo-' + arch); key('ctrl-z'); check('undo: back in its exact place', files() == start_files, (files(), start_files))
+    key('ctrl-a'); key('delete'); time.sleep(.6); check('delete everything', files() == []); key('ctrl-z'); time.sleep(.4); check('and undo that', files() == start_files)
+    vm.point(900, 600); vm.type('a'); time.sleep(.2); key('ctrl-r'); vm.type('\b' * 6 + 'new.txt\n'); time.sleep(.3); now = files(); check('rename', 'new.txt' in ' '.join(now), now)
+    key('ctrl-z'); check('undo a rename', files() == start_files)
+    x, y, w, h = vm.windows()['Files'][:4]; cell = (x + (w - (w - 16) // 100 * 100) // 2 + 50, y + 36 + 48 + 8 + 40)
+    vm.click(*cell, which=2); time.sleep(.4); vm.shot('menu-' + arch); vm.press('esc'); time.sleep(.3)
+    trash = vm.dock(6); vm.point(*cell); vm.button(1); vm.point(trash[0] + 90, trash[1] + 30); time.sleep(.2); vm.shot('drag-' + arch); vm.point(*trash); time.sleep(.2); vm.button(0); time.sleep(.6)
+    check('drag a file to the trash', len(files()) == len(start_files) - 1)
+    vm.point(*trash); [vm.button(b) for b in (1, 0, 1, 0)]; time.sleep(.7); check('open the trash', is_open('Trash')); key('right', 'ret'); time.sleep(.4); check('put it back from there', files() == start_files)
+    vm.click(*cell); vm.press('spc'); time.sleep(.6); vm.shot('look-' + arch); vm.press('spc'); time.sleep(.4)
+    check('nothing is lost after dropping a file nowhere', (vm.point(*cell), vm.button(1), vm.point(cell[0] + 90, cell[1] + 170), vm.button(0), time.sleep(.7), files())[-1] == start_files)
+
+    key('ctrl-spc'); vm.type('new note\n'); time.sleep(.8); vm.type('Hello mirror world'); time.sleep(1.2)
+    check('a note saves itself', 'Hello mirror world' in vm.run_hidden('cat note.txt', 'mirror')); vm.type(' again'); time.sleep(1.3); key('ctrl-z'); time.sleep(1)
+    check('undo in a note', 'again' not in vm.run_hidden('cat note.txt', 'mirror')); vm.shot('notes-' + arch)
+    vm.press('f3'); time.sleep(.7); vm.shot('overview-' + arch); vm.press('f3'); time.sleep(.5)
+    vm.click(*vm.dock(3)); time.sleep(.7); check('a click on the taskbar opens an app', is_open('Terminal')); vm.click(*vm.dock(3)); time.sleep(.6); check('another minimizes it', vm.windows()['Terminal'][5])
+    vm.click(*vm.dock(3)); time.sleep(.6); vm.run('calc 6*7', '\n42'); check('the terminal still works', not vm.windows()['Terminal'][5])
+    vm.click(vm.pixels()[0] - 108, vm.height - 22); time.sleep(.5); vm.shot('quick-' + arch); vm.press('esc'); time.sleep(.3)
 
     # Redrawing only what changed must give the same picture as redrawing everything.
     r = random.Random(3)
-    for _ in range(25):
-        vm.cmd(f'mouse_move {r.randrange(-300, 300)} {r.randrange(-250, 250)}'); vm.cmd(f'mouse_button {r.randrange(2)}'); time.sleep(.03)
-        if r.random() < .3: vm.type('ls\n')
-    vm.button(0); vm.run('bar off', 'chiral>'); vm.click(3, 3)
-    for name, at in ('Files', 230), ('System', 320):
-        while vm.windows()[name][4]: vm.click(at, bar)
-    a = vm.pixels()
-    vm.type('clear\n'); vm.type('desktop off\n'); time.sleep(.5); check('desktop off: only text', b'\x5f\xe6\xf2' not in vm.pixels()[2][-a[0] * 3 * 30:])
-    after = int(re.search(r'using (\d+) KB', vm.run('mem', 'heap')).group(1)); check(f'and gives its memory back: {used} to {after} KB', used - after > 2900)
-    vm.type('clear\n'); vm.type('desktop on\nclear\n'); time.sleep(1); vm.point(3, 3); vm.type('ls\n'); time.sleep(.4)
-    vm.type('clear\n'); time.sleep(.3); a2 = vm.pixels()
-    vm.type('desktop off\n'); time.sleep(.4); vm.type('desktop on\nclear\n'); time.sleep(1); vm.point(3, 3); time.sleep(.3)
-    b2 = vm.pixels(); taskbar = 32 * a2[0] * 3
-    check('repairing gives the same picture as drawing it all', a2[2][:-taskbar] == b2[2][:-taskbar])
-    vm.type('crash null\n'); time.sleep(.6); p = vm.pixels(); check('a crash takes over the whole screen', p[2][:3] == b'\xc2\x38\x4a', p[2][:3]); vm.quit()
+    for _ in range(40):
+        vm.cmd(f'mouse_move {r.randrange(-300, 300)} {r.randrange(-250, 250)}'); vm.cmd(f'mouse_button {r.choice([0, 0, 1])}'); time.sleep(.03)
+        if r.random() < .15: vm.press(r.choice(['f3', 'ctrl-spc', 'esc', 'alt-tab']))
+    vm.button(0); vm.press('esc', 'esc'); vm.run_hidden('bar off', 'chiral>'); time.sleep(7)
+    if vm.number('overview') & 255: vm.press('f3')
+    vm.point(vm.pixels()[0] - 300, vm.height - 3); time.sleep(1); a = vm.pixels()
+    vm.poke('test_redraw', 1)
+    for _ in range(8):                      # a text cursor may blink in between; anything else that differs stays different
+        time.sleep(.23); b = vm.pixels(); off = [i // 3 for i in range(0, len(a[2]), 3) if a[2][i:i + 3] != b[2][i:i + 3]] if a[2] != b[2] else []
+        if not off: break
+    check('repairing gives the same picture as drawing it all', not off, off and f'{len(off)} dots differ, x {min(i % a[0] for i in off)}-{max(i % a[0] for i in off)}, y {off[0] // a[0]}-{off[-1] // a[0]}')
+    drawn, began = vm.number('frames_drawn'), time.time(); time.sleep(3); check('draws nothing while nothing moves', vm.number('frames_drawn') - drawn < 60, vm.number('frames_drawn') - drawn)
+    vm.quit(); vm = start(arch, image, memory=256, **more); time.sleep(1.8); check('remembers which apps were open', is_open('Files') and not is_open('Welcome'), vm.windows())
+    vm.type('clear\n') ; vm.run_hidden('desktop off', 'chiral>'); time.sleep(.6); after = int(re.search(r'using (\d+) KB', vm.run('mem', 'heap')).group(1)); check(f'desktop off gives its memory back: {used} to {after} KB', used - after > 6000)
+    vm.type('clear\n'); vm.type('desktop on\n'); time.sleep(2); vm.run_hidden('crash null', 'Restart'); time.sleep(.6); p = vm.pixels(); check('a crash takes over the whole screen', p[2][:3] == b'\xc2\x38\x4a', p[2][:3]); vm.quit()
 
 def test_uefi():
     print('\nModern PC (UEFI)')

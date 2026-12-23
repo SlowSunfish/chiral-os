@@ -3,7 +3,7 @@
 #include <stdarg.h>
 
 #define OS_NAME    "Chiral OS"
-#define OS_VERSION "0.4"
+#define OS_VERSION "0.5"
 
 /* --- string.c ------------------------------------------------------------ */
 void *memset(void *d, int c, size_t n);
@@ -53,6 +53,7 @@ enum { KEY_UP = 0x100, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_HOME, KEY_END, KEY_DEL
 #define CTRL(c) ((c) & 0x1F)
 int  key_poll(void);            /* a key, or -1 if none is waiting */
 int  key_wait(void);
+void key_deliver(int key);       /* to whoever reads keys, past the desktop */
 bool key_cancel(void);          /* was Ctrl+C pressed? (for long commands in the shell) */
 
 /* --- task.c -------------------------------------------------------------- */
@@ -86,7 +87,8 @@ int  task_spawn_protected(const char *name, void (*entry)(int), int arg);
 #define MAX_FILES 64
 #define MAX_NAME  32
 #define MAX_FILE_SIZE 32768
-struct file { char name[MAX_NAME]; u32 size, used; u8 reserved[24]; };
+struct file { char name[MAX_NAME]; u32 size, used;  /* used: 0 no, 1 yes, 2 in the trash */
+     u8 reserved[24]; };
 extern struct file files[MAX_FILES];
 void fs_init(void);
 bool fs_on_disk(void);
@@ -97,12 +99,16 @@ const u8 *fs_data(const struct file *f);
 void fs_lock(void);
 void fs_unlock(void);
 /* A few settings live in the disk's header, where no file command can see them. */
-struct settings { u8 link_key[32]; char link_name[16]; u8 has_key, link_on, unused[62]; };
+struct settings { u8 link_key[32]; char link_name[16]; u8 has_key, link_on;
+    u8 ui_used, ui_light, ui_accent, ui_motion, ui_speed, ui_left, ui_blur, ui_open, ui_tour, ui_often[8];     /* the desktop */
+    u8 unused[45]; };
 extern struct settings settings;
 bool settings_save(void);
 /* These return NULL on success, or what went wrong. */
 const char *fs_write(const char *name, const void *data, size_t size);
 const char *fs_remove(const char *name);
+const char *fs_set_state(int slot, int used);       /* to the trash, back, or gone for good */
+const char *fs_rename(int slot, const char *name);
 
 /* --- Commands ------------------------------------------------------------
  * Any file can add a command to the shell with COMMAND(...). The linker
@@ -140,6 +146,11 @@ void link_init(void);
 int  link_peers(struct link_peer *out, int max);    /* who is connected right now */
 /* Ask a peer for something and wait. NULL on success, with *reply to kfree. */
 const char *link_request(u32 peer, int kind, const void *data, size_t n, u8 **reply, size_t *reply_n);
+const char *link_turn(bool on);
+bool link_is_on(void);
+const char *link_send_file(u32 peer, const char *name, bool replace);
+extern volatile u32 link_files_received, link_clips_received;
+extern char link_last_file[MAX_NAME];
 void link_remote(char *line);                       /* "NAME COMMAND" */
 
 /* --- clip.c -------------------------------------------------------------- */

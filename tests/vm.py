@@ -107,13 +107,31 @@ class VM:
         for m in {'execute': 'qmp_capabilities'}, {'execute': 'input-send-event', 'arguments': {'events': [event('x', x), event('y', y)]}}:
             s.sendall(json.dumps(m).encode() + b'\n'); assert b'return' in s.recv(9999)
         s.close()
-    def button(self, down): self.cmd(f'mouse_button {int(down)}'); time.sleep(.12)
-    def click(self, x, y): self.point(x, y); self.button(1); self.button(0); time.sleep(.15)
-    def windows(self):                      # title -> x, y, w, h, open; from struct window in apps/desktop.c
+    def button(self, which): self.cmd(f'mouse_button {int(which)}'); time.sleep(.12)
+    def click(self, x, y, which=1): self.point(x, y); self.button(which); self.button(0); time.sleep(.15)
+    def windows(self):                      # name -> x, y, w, h, open, minimized; from struct window in desktop/ui.h
+        out = subprocess.run(['nm', '-S', os.path.join(ROOT, 'build', self.arch, 'kernel.elf')], capture_output=True, text=True).stdout
+        at, size = re.search(r'(\w+) (\w+) \w windows\n', out).groups(); size = int(size, 16)
         f = os.path.join(self.dir, 'win')
-        self.cmd(f'memsave {symbol(self.arch, "windows")} {48 * 3} "{f}"')
-        d = open(f, 'rb').read()
-        return {n: struct.unpack_from('<4i?', d, i * 48 + 24) for i, n in enumerate(('Terminal', 'Files', 'System'))}
+        self.cmd(f'memsave 0x{at} {size} "{f}"')
+        d = open(f, 'rb').read(); names = 'Welcome', 'Files', 'Notes', 'Terminal', 'Monitor', 'Settings', 'Trash'; each = size // len(names)
+        return {n: struct.unpack_from('<4i', d, i * each + 12) + struct.unpack_from('<2?', d, i * each + 8) for i, n in enumerate(names)}
+    def press(self, *keys):                 # on the real keyboard, not the serial port
+        for k in keys: self.cmd('sendkey ' + k + ' 30'); time.sleep(.06)
+    def dock(self, i):                      # the middle of an icon
+        at = symbol(self.arch, 'dock_icon') + 16 * i
+        x, y, w, h = [int(v, 16) for v in re.findall(r' 0x([0-9a-f]{8})', self.cmd(f'xp /4wx {at}'))]
+        return x + w // 2, y + h // 2
+    def poke(self, name, value):            # the emulator cannot write memory for us: use the debugger's door
+        self.cmd('gdbserver unix:%s,server,nowait' % (self.dir + '/gdb'))
+        s = self.connect(self.dir + '/gdb')
+        def ask(t): s.sendall(b'$' + t.encode() + b'#%02x' % (sum(t.encode()) & 255)); time.sleep(.05); return s.recv(4096)
+        ask(f'M{symbol(self.arch, name):x},1:{value:02x}'); s.sendall(b'+$c#63'); time.sleep(.05); s.close(); self.cmd('gdbserver none')
+    def wait_quiet(self): time.sleep(.2)
+    def run_hidden(self, line, expect):     # in the terminal's shell, whichever window is in front
+        self.poke('test_keys_to_shell', 1)
+        try: return self.run(line, expect)
+        finally: self.poke('test_keys_to_shell', 0)
     def pixels(self):
         f = os.path.join(self.dir, 'shot')
         self.cmd(f'screendump "{f}"')

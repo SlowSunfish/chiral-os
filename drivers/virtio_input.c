@@ -12,7 +12,8 @@ static void listen(struct input *in, int i) {
 }
 static void handle(const struct event *e) {
     static int dx, dy, x, y;
-    static bool down, moved, placed;
+    static int down;
+    static bool moved, placed;
     switch (e->type) {
     case 0:                                             /* that was all */
         if (placed) pointer_at(x, y, down); else if (moved) pointer_moved(dx, dy, down);
@@ -20,13 +21,13 @@ static void handle(const struct event *e) {
         moved = false;
         break;
     case 1:
-        if (e->code == 0x110) { down = e->value; moved = true; }        /* left button */
+        if (e->code == 0x110 || e->code == 0x111) { int b = e->code - 0x10F; down = e->value ? down | b : down & ~b; moved = true; }  /* left, right */
         else if (e->code < 0x100) {
             int k = e->code;                            /* the few that we know under another number */
-            key_event(k == 96 ? K_ENTER : k == 97 ? K_CTRL : k == 98 ? K_SLASH : k, e->value != 0);
+            key_event(k == 96 ? K_ENTER : k == 97 ? K_CTRL : k == 98 ? K_SLASH : k == 100 ? K_ALT : k == 126 ? K_SUPER : k, e->value != 0);
         }
         break;
-    case 2: if (e->code == 0) dx += (int)e->value; else if (e->code == 1) dy += (int)e->value; moved = true; break;
+    case 2: if (e->code == 0) dx += (int)e->value; else if (e->code == 1) dy += (int)e->value; else if (e->code == 8) pointer_wheel(-(int)e->value); moved = true; break;
     case 3: if (e->code == 0) x = e->value; else if (e->code == 1) y = e->value; placed = true; break;
     }
 }

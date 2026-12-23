@@ -52,12 +52,16 @@ struct datetime clock_read(void);
 struct frame *schedule(struct frame *f, bool timer_tick);
 void key_push(int key);
 /* A key by its number: 1-83 are where they were on the first PCs. */
-enum { K_ENTER = 28, K_CTRL = 29, K_SHIFT_LEFT = 42, K_SLASH = 53, K_SHIFT_RIGHT = 54, K_CAPS = 58,
-       K_HOME = 102, K_UP = 103, K_LEFT = 105, K_RIGHT = 106, K_END = 107, K_DOWN = 108, K_DELETE = 111 };
+enum { K_TAB = 15, K_ENTER = 28, K_CTRL = 29, K_SHIFT_LEFT = 42, K_SLASH = 53, K_SHIFT_RIGHT = 54, K_ALT = 56, K_SPACE = 57, K_CAPS = 58, K_F3 = 61,
+       K_HOME = 102, K_UP = 103, K_LEFT = 105, K_RIGHT = 106, K_END = 107, K_DOWN = 108, K_DELETE = 111, K_SUPER = 125 };
 void key_event(int key, bool down);
-/* From apps/desktop.c, which may have been left out: see kernel/gfx.c */
-void pointer_moved(int dx, int dy, bool down);
-void pointer_at(int x, int y, bool down);
+/* From desktop/, which may have been left out: see kernel/gfx.c */
+/* buttons: 1 left, 2 right */
+void pointer_moved(int dx, int dy, int buttons);
+void pointer_at(int x, int y, int buttons);
+void pointer_wheel(int notches);            /* down is positive */
+bool desktop_key(int key, bool down);       /* true: the desktop used it up */
+bool desktop_char(int key);
 __attribute__((noreturn)) void crash_screen(const char *title, const char *const *names,
                                             const u64 *values, int count, u64 pc);
 
