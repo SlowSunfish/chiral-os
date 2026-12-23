@@ -1,6 +1,6 @@
-# Chiral OS 0.5
+# Chiral OS 0.6
 
-A small operating system with its own desktop, for two kinds of computers, built from the same code. With **Chiral Link**, those computers work together as one. No Linux inside, and no outside libraries. The borrowed part is the lettering: the free fonts [Inter](https://rsms.me/inter/) and [Spleen](https://github.com/fcambus/spleen).
+A small operating system with its own desktop and web browser, for two kinds of computers, built from the same code. With **Chiral Link**, those computers work together as one. No Linux inside, and no outside libraries. The borrowed parts are Mozilla's list of trusted certificate makers and the lettering: the free fonts [Inter](https://rsms.me/inter/) and [Spleen](https://github.com/fcambus/spleen).
 
 ![The Chiral OS desktop](docs/desktop.png)
 
@@ -14,9 +14,9 @@ What differs: the browser plays the part of the hardware, so there are no loadab
 
 ## Try Chiral Link on Windows
 
-Save `chiralos-0.5.zip` to Downloads and paste this into PowerShell. It installs the QEMU emulator if you don't have it, then opens two Chiral computers joined by a virtual cable:
+Save `chiralos-0.6.zip` to Downloads and paste this into PowerShell. It installs the QEMU emulator if you don't have it, then opens two Chiral computers joined by a virtual cable:
 
-    $q="$env:ProgramFiles\qemu\qemu-system-x86_64.exe"; if(!(Test-Path $q)){winget install -e --id SoftwareFreedomConservancy.QEMU}; $d="$HOME\Downloads\chiralos-0.5"; if(!(Test-Path $d)){Expand-Archive "$d.zip" "$HOME\Downloads"}; if(!(Test-Path "$d\chiralos-pc2.img")){Copy-Item "$d\chiralos-pc.img" "$d\chiralos-pc2.img"}; $o="-m 128 -rtc base=localtime -device virtio-rng-pci -device virtio-net-pci,netdev=n,mac=52:54:00:00:00:0"; Start-Process $q "${o}1 -netdev socket,id=n,listen=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc.img`""; Start-Sleep 2; Start-Process $q "${o}2 -netdev socket,id=n,connect=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc2.img`""
+    $q="$env:ProgramFiles\qemu\qemu-system-x86_64.exe"; if(!(Test-Path $q)){winget install -e --id SoftwareFreedomConservancy.QEMU}; $d="$HOME\Downloads\chiralos-0.6"; if(!(Test-Path $d)){Expand-Archive "$d.zip" "$HOME\Downloads"}; if(!(Test-Path "$d\chiralos-pc2.img")){Copy-Item "$d\chiralos-pc.img" "$d\chiralos-pc2.img"}; $o="-m 128 -rtc base=localtime -device virtio-rng-pci -device virtio-net-pci,netdev=n,mac=52:54:00:00:00:0"; Start-Process $q "${o}1 -netdev socket,id=n,listen=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc.img`""; Start-Sleep 2; Start-Process $q "${o}2 -netdev socket,id=n,connect=127.0.0.1:7777 -drive `"format=raw,file=$d\chiralos-pc2.img`""
 
 1. In the first window: `link key`. It shows a secret code.
 2. In the second window: type that same `link key XXXX-XXXX-XXXX-XXXX`.
@@ -43,6 +43,31 @@ It works the way you expect: a taskbar with a start menu, your open windows, and
 QEMU grabs your mouse when you click in its window. Press **Ctrl+Alt+G** to get it back.
 
 `desktop off` leaves only the text and frees the desktop's memory. `desktop on` brings it back.
+
+## The web browser
+
+![A test page in the Chiral browser](docs/browser.png)
+
+Written from scratch for Chiral, down to the network cable: DHCP, DNS, TCP, TLS 1.3, certificates, HTML, and pictures. The goal is little memory, not every website.
+
+- **Small:** a long page of text takes about 200 KB. All tabs together may never use more than 100 MB. `tabs` in the terminal shows what each one uses.
+- **One tab awake:** a tab freezes a few seconds after you leave it. Its layout is thrown away and its source is squeezed, then it wakes where you left it.
+- **No ads:** known ad and tracker addresses are never contacted. The list is short and built in.
+- **Safe connections:** https certificates are checked against Mozilla's list. Forged, expired, and wrong-name ones are refused.
+- **The usual things:** tabs, back, search, bookmarks (Ctrl+D), Ctrl+L for the address, and your own `.html` files.
+
+**What it can't do:**
+
+- **No JavaScript**, so YouTube, Discord, Gmail, and other sites that are really apps don't work. Chiral recognizes them and says so. That needs a full engine like WebKit, which Chiral can't run yet: it has no protected memory, C++, or sound.
+- No cookies or logins, no forms that change things, no video, no WebP pictures, and only simple styles. Letters outside English lose their accents or show as `?`.
+- Websites must support TLS 1.3 with ChaCha20-Poly1305. It doesn't notice when a certificate was canceled early.
+- **No outside expert has reviewed the security code.** Don't type anything private into it.
+
+To use the internet in QEMU on Windows, start one computer with QEMU's own network instead of the Link cable (after the Link step above has unpacked it):
+
+    & "$env:ProgramFiles\qemu\qemu-system-x86_64.exe" -m 256 -rtc base=localtime -device virtio-rng-pci -netdev user,id=n -device virtio-net-pci,netdev=n -drive "format=raw,file=$HOME\Downloads\chiralos-0.6\chiralos-pc.img"
+
+In the web version, the browser around Chiral lets it read only websites that allow it, such as Wikipedia.
 
 ## What Link does
 
@@ -90,7 +115,7 @@ The ARM one opens in a window too. Add `TEXT=1` to run it inside the terminal in
 1. **Load only what this computer needs.** Some drivers are separate files, loaded only if the hardware is there.
 2. **Keep the core tiny.** `make APPS="edit calc"` builds without the desktop and the other apps.
 3. **Nothing runs in the background** unless you turned it on or can see it. Link is off until `link on`.
-4. **There are hard limits:** 320 KB for the kernel, 64 MB of memory, 3 seconds to start. The build or the tests fail if it goes over.
+4. **There are hard limits:** 448 KB for the kernel (it was 320 before the web browser), 64 MB of memory for the system and desktop, 100 MB for browser tabs, 3 seconds to start. The build or the tests fail if it goes over.
 
 ## Where things are
 
@@ -99,9 +124,10 @@ The ARM one opens in a window too. Add `TEXT=1` to run it inside the terminal in
 | `kernel/` | the shared core. `link.c` is Chiral Link, and starts with how it works |
 | `drivers/` | drivers both kinds of computer share. `loadable/` holds the separate ones |
 | `apps/` | optional small programs |
-| `desktop/` | the desktop: drawing, motion, windows, and its apps |
+| `desktop/` | the desktop: drawing, motion, windows, and its apps. `ui_page.c` reads web pages |
+| `net/` | the internet: connections, TLS, certificates, and getting pages |
 | `arch/` | **the mirror line** (`arch.h`), and the code for each kind of computer. `x86_64/uefi/` starts modern PCs, and `web/` runs in a browser |
-| `tests/` | `make test` runs everything, including attacks on Link |
+| `tests/` | `make test` runs everything, including attacks on Link, forged certificates, and thousands of broken web pages |
 
 To add a command, create `apps/hello.c` and add `hello` to `APPS` in the Makefile:
 
