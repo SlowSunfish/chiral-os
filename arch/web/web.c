@@ -67,7 +67,7 @@ void arch_memory(void (*add)(u64 base, u64 length, bool usable)) { add(0, __buil
 static u32 pixels[MAX_W * MAX_H], shown[MAX_W * MAX_H];
 static int width, height;
 static bool text_changed;
-extern u32 frames_drawn;
+extern u32 screen_changes;
 bool arch_framebuffer(struct screen_info *out) { *out = (struct screen_info){ pixels, width, height, width, false }; return true; }
 void display_init(void) {}
 void display_start(void) {}
@@ -77,8 +77,8 @@ void display_cursor(int r, int c, bool visible) { gfx_cursor(r, c, visible); tex
 /* The page wants red and blue the other way round, and "not see-through". 0: nothing new. */
 PAGE_CALLS("picture") u64 web_picture(int force) {
     static u32 seen;
-    if (!force && !text_changed && seen == frames_drawn) return 0;
-    seen = frames_drawn; text_changed = false;
+    if (!force && !text_changed && seen == screen_changes) return 0;
+    seen = screen_changes; text_changed = false;
     for (int i = 0; i < width * height; i++) { u32 v = pixels[i]; shown[i] = 0xFF000000u | (v & 0xFF00) | (v >> 16 & 0xFF) | (v & 0xFF) << 16; }
     return (u64)shown;
 }
@@ -99,6 +99,7 @@ size_t net_receive(void *frame) { return host_receive(frame); }
 
 PAGE_CALLS("key") void web_key(int key, int down) { key_event(key, down); }
 PAGE_CALLS("mouse") void web_mouse(int x, int y, int buttons) { pointer_at((x * 32768 + 16384) / width, (y * 32768 + 16384) / height, buttons); }
+PAGE_CALLS("mouse_by") void web_mouse_by(int dx, int dy, int buttons) { pointer_moved(dx, dy, buttons); }     /* while it is captured */
 PAGE_CALLS("wheel") void web_wheel(int notches) { pointer_wheel(notches); }
 PAGE_CALLS("letter") void web_letter(int c) { key_push(c); }     /* what the person's own keyboard made of it */
 PAGE_CALLS("char") void web_char(int c) { key_deliver(c); }      /* straight to the terminal */

@@ -23,7 +23,7 @@ canvas{display:block;max-width:100%;max-height:100%;cursor:none;touch-action:non
 @media(max-aspect-ratio:1/1){#room{flex-direction:column}}
 </style></head><body>
 <div id="bar"><p id="say">Starting Chiral OS</p>
-<button id="two">Add a second computer</button><button id="full">Full screen</button><button id="erase">Erase and restart</button></div>
+<button id="grab" aria-pressed="true">Mouse grab: on</button><button id="two">Add a second computer</button><button id="full">Full screen</button><button id="erase">Erase and restart</button></div>
 <main id="room"></main>
 <script>
 /*COMPUTER*/
@@ -33,7 +33,20 @@ canvas{display:block;max-width:100%;max-height:100%;cursor:none;touch-action:non
   const wasm = "/*WASM*/";
   const room = document.getElementById('room'), say = document.getElementById('say'), $ = id => document.getElementById(id);
   const cable = [], seats = [];
-  let compiled, focused = 0;
+  let compiled, focused = 0, grab = true;
+  // Click to hand the mouse over, Esc to get it back. If the browser says no, the mouse still works the ordinary way.
+  let worked = false;                     // right after Esc a browser may refuse once; that is not a no for good
+  const refused = () => { if (!worked) grab = false; showGrab(); };
+  const lock = async canvas => { try { await canvas.requestPointerLock(); } catch { refused(); } };
+  const showGrab = () => {
+    const on = !!document.pointerLockElement;
+    worked ||= on;
+    if (!on) for (const s of seats) if (s.pc?.x) s.pc.mouseBy(0, 0, 0);     // let go of any button too
+    $('grab').textContent = grab ? 'Mouse grab: on' : 'Mouse grab: off'; $('grab').setAttribute('aria-pressed', grab);
+    say.textContent = on ? 'Chiral has your mouse. Press Esc to get it back.' : grab ? 'Click inside to use it. Esc gives your mouse back.' : 'Move and click inside to use it.';
+  };
+  document.addEventListener('pointerlockchange', showGrab);
+  document.addEventListener('pointerlockerror', refused);
 
   // The disk lives in this browser, so files are still there after a reload.
   const shelf = new Promise(done => { try { const r = indexedDB.open('chiral-os', 1); r.onupgradeneeded = () => r.result.createObjectStore('disks'); r.onsuccess = () => done(r.result); r.onerror = () => done(null); } catch { done(null); } });
@@ -71,8 +84,17 @@ canvas{display:block;max-width:100%;max-height:100%;cursor:none;touch-action:non
     canvas.setAttribute('aria-label', 'Screen of computer ' + (i + 1));
     seats.push(seat);
     box.querySelector('button').onclick = () => turnOn(i);
-    const at = e => { const r = canvas.getBoundingClientRect(), b = (e.buttons & 1) | (e.buttons & 2); seat.pc?.mouse(Math.max(0, Math.min(canvas.width - 1, Math.floor((e.clientX - r.left) * canvas.width / r.width))), Math.max(0, Math.min(canvas.height - 1, Math.floor((e.clientY - r.top) * canvas.height / r.height))), b); };
-    canvas.addEventListener('pointerdown', e => { focused = i; canvas.focus(); try { canvas.setPointerCapture(e.pointerId); } catch {} at(e); e.preventDefault(); });
+    let restX = 0, restY = 0;
+    const at = e => {
+      if (document.pointerLockElement === canvas) {      // captured: it says how far it moved, not where it is
+        const s = canvas.width / canvas.getBoundingClientRect().width;
+        restX += e.movementX * s; restY += e.movementY * s;
+        const x = Math.trunc(restX), y = Math.trunc(restY);
+        restX -= x; restY -= y;
+        seat.pc?.mouseBy(x, y, e.buttons & 3); return;
+      }
+      const r = canvas.getBoundingClientRect(), b = (e.buttons & 1) | (e.buttons & 2); seat.pc?.mouse(Math.max(0, Math.min(canvas.width - 1, Math.floor((e.clientX - r.left) * canvas.width / r.width))), Math.max(0, Math.min(canvas.height - 1, Math.floor((e.clientY - r.top) * canvas.height / r.height))), b); };
+    canvas.addEventListener('pointerdown', e => { focused = i; canvas.focus(); at(e); if (grab && e.pointerType === 'mouse' && document.pointerLockElement !== canvas) lock(canvas); else if (document.pointerLockElement !== canvas) try { canvas.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); });
     for (const t of ['pointermove', 'pointerup', 'pointercancel']) canvas.addEventListener(t, at);
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     let turned = 0;
@@ -115,6 +137,7 @@ canvas{display:block;max-width:100%;max-height:100%;cursor:none;touch-action:non
     try { await document.documentElement.requestFullscreen(); await navigator.keyboard?.lock?.(); } catch { say.textContent = 'Full screen is blocked here. Open this page in its own tab.'; }
     seats[focused].canvas.focus();
   };
+  $('grab').onclick = () => { grab = !grab; if (!grab) document.exitPointerLock?.(); showGrab(); };
   let sure = 0;
   $('erase').onclick = async e => {
     if (Date.now() - sure > 4000) { sure = Date.now(); e.target.textContent = 'Click again to erase all files'; setTimeout(() => { e.target.textContent = 'Erase and restart'; }, 4000); return; }
@@ -126,7 +149,7 @@ canvas{display:block;max-width:100%;max-height:100%;cursor:none;touch-action:non
       compiled = await WebAssembly.compile(Uint8Array.from(atob(wasm), c => c.charCodeAt(0)));
       addSeat();
       await turnOn(0);
-      say.textContent = 'Click inside to use it. Ctrl+Space opens the start menu.';
+      showGrab();
       loop();
     } catch (e) { console.error(e); say.textContent = 'This browser could not start it: ' + e.message; }
   })();

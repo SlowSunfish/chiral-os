@@ -1697,7 +1697,9 @@ static void compose(struct rect r, struct glass *g) {
     }
     if (mouse_seen) d_pointer(mouse_x, mouse_y);
 }
+u32 screen_changes;                                 /* goes up whenever anything on screen is new, the pointer too */
 static void show(struct rect r, int blend) {
+    screen_changes++;
     for (int y = r.y; y < r.y + r.h; y++) {
         u32 *from = back.pixels + (size_t)y * back.pitch + r.x, *to = gfx_screen.pixels + (size_t)y * gfx_screen.pitch + r.x;
         if (blend <= 0 && !gfx_screen.swapped) { memcpy(to, from, r.w * 4); continue; }

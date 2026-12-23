@@ -56,6 +56,7 @@ class ChiralComputer {
   key(code, down) { const k = CHIRAL_KEYS[code]; if (k) this.outside(() => this.x.key(k, down ? 1 : 0)); return !!k; }
   letter(c) { this.outside(() => this.x.letter(c.charCodeAt(0))); }
   mouse(x, y, buttons) { this.outside(() => this.x.mouse(x, y, buttons)); }
+  mouseBy(dx, dy, buttons) { this.outside(() => this.x.mouse_by(dx, dy, buttons)); }
   wheel(n) { this.outside(() => this.x.wheel(n)); }
   type(text) { for (const c of text) this.outside(() => this.x.char(c.charCodeAt(0))); }
   resume() {
