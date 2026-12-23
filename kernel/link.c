@@ -66,6 +66,9 @@ static u8 packet[MAX_FRAME];
 /* All of this is shared between tasks. Functions marked [locked] must be called
  * with interrupts off; they are short and never sleep. */
 
+/* The internet shares our network card. A stand-in, if it was left out of the build. */
+__attribute__((weak)) void inet_packet(const u8 *frame, size_t n) { (void)frame; (void)n; }
+
 static struct peer *peer_by_id(u32 id) {
     for (int i = 0; id && i < MAX_PEERS; i++) if (peers[i].id == id) return &peers[i];
     return NULL;
@@ -376,7 +379,7 @@ static void link_task(int unused) {
         size_t n;
         for (int i = 0; i < 64 && (n = net_receive(packet)); i++) {
             u64 f = lock();
-            got_packet(packet, n);
+            if (n > 14 && packet[12] == 0x88) got_packet(packet, n); else inet_packet(packet, n);
             unlock(f);
         }
         u64 f = lock();

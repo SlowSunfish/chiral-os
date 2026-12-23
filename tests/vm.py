@@ -6,7 +6,10 @@ SHOTS = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
 TMP = tempfile.mkdtemp()
 NAMES = {' ': 'spc', '\n': 'ret', '.': 'dot', ',': 'comma', '-': 'minus', '/': 'slash', '=': 'equal',
          ';': 'semicolon', "'": 'apostrophe', '*': 'shift-8', '(': 'shift-9', ')': 'shift-0',
-         '+': 'shift-equal', '%': 'shift-5', '@': 'shift-2', '!': 'shift-1', '\t': 'tab', '\b': 'backspace'}
+         '+': 'shift-equal', '%': 'shift-5', '@': 'shift-2', '!': 'shift-1', '\t': 'tab', '\b': 'backspace',
+         ':': 'shift-semicolon', '?': 'shift-slash', '&': 'shift-7', '#': 'shift-3', '$': 'shift-4', '^': 'shift-6', '_': 'shift-minus',
+         '~': 'shift-grave_accent', '`': 'grave_accent', '"': 'shift-apostrophe', '<': 'shift-comma', '>': 'shift-dot', '|': 'shift-backslash',
+         '\\': 'backslash', '[': 'bracket_left', ']': 'bracket_right', '{': 'shift-bracket_left', '}': 'shift-bracket_right'}
 
 ESCAPES = {'up': '\x1b[A', 'down': '\x1b[B', 'right': '\x1b[C', 'left': '\x1b[D', 'home': '\x1b[H', 'spc': ' ', 'ret': '\r',
            'ctrl-s': '\x13', 'ctrl-q': '\x11', 'ctrl-c': '\x03', 'ctrl-v': '\x16'}
@@ -114,7 +117,7 @@ class VM:
         at, size = re.search(r'(\w+) (\w+) \w windows\n', out).groups(); size = int(size, 16)
         f = os.path.join(self.dir, 'win')
         self.cmd(f'memsave 0x{at} {size} "{f}"')
-        d = open(f, 'rb').read(); names = 'Welcome', 'Files', 'Notes', 'Terminal', 'Monitor', 'Settings', 'Trash'; each = size // len(names)
+        d = open(f, 'rb').read(); names = 'Welcome', 'Files', 'Notes', 'Terminal', 'Monitor', 'Settings', 'Trash', 'Browser'; each = size // len(names)
         return {n: struct.unpack_from('<4i', d, i * each + 12) + struct.unpack_from('<2?', d, i * each + 8) + struct.unpack_from('<2?i', d, i * each + 46) + struct.unpack_from('<?', d, i * each + 44) for i, n in enumerate(names)}
     def press(self, *keys):                 # on the real keyboard, not the serial port
         for k in keys: self.cmd('sendkey ' + k + ' 30'); time.sleep(.06)
