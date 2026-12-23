@@ -7,7 +7,7 @@
 #include "ui.h"
 
 struct window windows[APPS];
-const struct app *const app_list[APPS] = { &app_welcome, &app_files, &app_notes, &app_terminal, &app_monitor, &app_settings, &app_trash };
+const struct app *const app_list[APPS] = { &app_welcome, &app_files, &app_notes, &app_terminal, &app_monitor, &app_settings, &app_trash, &app_browser };
 static int order[APPS];                             /* back to front */
 static struct canvas back, wall;
 static size_t back_pages, wall_pages;
@@ -113,6 +113,7 @@ bool desktop_key(int key, bool down) {              /* true: taken, not for the 
         return true;
     }
     if (alt_down && key == K_TAB) { event(E_SWITCH, 0, 0, 0); return true; }
+    if (alt_down && (key == K_LEFT || key == K_RIGHT)) { event(E_CHAR, key == K_LEFT ? KEY_BACK : KEY_FORWARD, 0, 0); return true; }
     if (ctrl_down && key == K_SPACE) { event(E_LAUNCH, 0, 0, 0); return true; }
     if (key == K_F3) { event(E_OVERVIEW, 0, 0, 0); return true; }
     return false;
@@ -241,6 +242,7 @@ static void tile(int app, bool yes) {
     for (int i = 0; i < APPS; i++) windows[i].dirty = true;
     repair_all();
 }
+static u8 *place_of(int app) { return app < 7 ? settings.ui_place[app] : settings.ui_place2; }
 void shell_save(void) {
     int mask = 0;
     for (int i = 0; i < APPS; i++) {
@@ -248,8 +250,8 @@ void shell_save(void) {
         struct window *w = &windows[i];
         if (!w->w || w->snapped || w->x < 0 || w->y < 0) continue;
         int v[4] = { w->x, w->y, w->w, w->h };
-        for (int k = 0; k < 4; k++) settings.ui_place[i][k] = clamp((v[k] + S(4)) / S(8), 0, 255);
-        settings.ui_where[i] = w->space;
+        for (int k = 0; k < 4; k++) place_of(i)[k] = clamp((v[k] + S(4)) / S(8), 0, 255);
+        *(i < 7 ? &settings.ui_where[i] : &settings.ui_where2) = w->space;
     }
     settings.ui_open = mask;
     settings.ui_used = 1;
@@ -263,7 +265,7 @@ void window_open(int app) {
     if (!w->open) w->space = space; else if (w->space != space) space_go(w->space);
     if (!w->open || w->minimized) {
         struct rect from = dock_place(app);
-        const u8 *p = settings.ui_place[app];
+        const u8 *p = place_of(app);
         if (!w->w && p[2] && p[0] * S(8) < W - S(80) && p[1] * S(8) < WORK_H - S(40)) {     /* where you left it */
             w->x = p[0] * S(8); w->y = p[1] * S(8);
             w->w = w->app->fixed ? S(w->app->w) : least(p[2] * S(8), W); w->h = w->app->fixed ? S(w->app->h) + TITLE_H : least(p[3] * S(8), WORK_H);
@@ -470,10 +472,12 @@ static struct rect start_button(void) { return (struct rect){ S(4), WORK_H + S(4
 static struct rect clock_place(void) { int w = most(text_width(SMALL, clock_text, -1), text_width(SMALL, date_text, -1)); return (struct rect){ W - S(16) - w, WORK_H + S(4), w + S(8), BAR_H - S(8) }; }
 static struct rect quick_button(void) { return (struct rect){ clock_place().x - S(48), WORK_H + S(4), S(36), BAR_H - S(8) }; }
 static struct rect space_button(int i) { struct rect q = quick_button(); return (struct rect){ q.x - S(12) - (SPACES - i) * S(24), q.y, S(24), q.h }; }
+static const u8 bar_order[APPS] = { A_WELCOME, A_FILES, A_BROWSER, A_NOTES, A_TERMINAL, A_MONITOR, A_SETTINGS, A_TRASH };
 static bool pinned(int app) { return app != A_WELCOME && app != A_TRASH; }
 static void dock_layout(void) {
     int x = S(56);
-    for (int i = 0; i < APPS; i++) {
+    for (int k = 0; k < APPS; k++) {
+        int i = bar_order[k];
         int w = P(dock[i].size);
         task_button[i] = (struct rect){ x, WORK_H + S(4), w, BAR_H - S(8) };
         dock_icon[i] = (struct rect){ x + S(8), WORK_H + S(8) + P(dock[i].lift), S(28), S(28) };
@@ -632,8 +636,8 @@ void shell_menu(int x, int y, const char *const *items, int count, void (*chosen
 /* --- Search ---------------------------------------------------------------------------- */
 static char query[48];
 static int query_n, picked, found_n;
-enum { R_APP, R_FILE, R_ACTION, R_MATH, R_RUN };
-static struct found { int kind, which, score; char title[48], hint[32]; } found[7];
+enum { R_APP, R_FILE, R_ACTION, R_MATH, R_RUN, R_WEB };
+static struct found { int kind, which, score; char title[48], hint[32]; } found[8];
 static const struct { const char *name, *also; } actions[] = {
     { "Dark mode", "night theme black" }, { "Light mode", "day theme white" }, { "Turn Link on", "connect computers link on" },
     { "Turn Link off", "disconnect link off" }, { "Show all windows", "overview expose mission" }, { "New note", "write create text" },
@@ -666,8 +670,8 @@ static void add_found(int kind, int which, int score, const char *title, const c
     if (score <= 0) return;
     int at = found_n;
     while (at > 0 && found[at - 1].score < score) at--;
-    if (at >= 6) return;
-    if (found_n < 6) found_n++;
+    if (at >= 7) return;
+    if (found_n < 7) found_n++;
     for (int i = found_n - 1; i > at; i--) found[i] = found[i - 1];
     found[at] = (struct found){ .kind = kind, .which = which, .score = score };
     strlcpy(found[at].title, title, sizeof found[at].title); strlcpy(found[at].hint, hint, sizeof found[at].hint);
@@ -720,7 +724,7 @@ static struct rect start_place(int i) {
     if (i >= 20) return (struct rect){ r.x + r.w - S(16) - (22 - i) * S(92) + S(8), r.y + r.h - S(44), S(84), S(30) };
     if (i >= 10) return (struct rect){ r.x + S(12), r.y + S(316) + (i - 10) * S(38), r.w - S(24), S(36) };
     if (query_n) return (struct rect){ r.x + S(12), r.y + ROW_Y + i * S(42), r.w - S(24), S(40) };
-    return (struct rect){ r.x + S(16) + i % 3 * S(130), r.y + S(92) + i / 3 * S(94), S(126), S(90) };
+    return (struct rect){ r.x + S(16) + i % 4 * S(97), r.y + S(92) + i / 4 * S(94), S(94), S(90) };
 }
 static int start_at(int x, int y) {
     for (int i = 0; i < found_n; i++) if (inside(start_place(i), x, y)) return i;
@@ -747,8 +751,9 @@ static void search(void) {
             add_found(R_ACTION, i, most(a, b), actions[i].name, "Action");
         }
         for (int i = 0; i < MAX_FILES; i++) if (files[i].used == 1) add_found(R_FILE, i, fits(files[i].name, query), files[i].name, "File");
-        if (found_n < 6) { ksnprintf(s, sizeof s, "Run \"%s\"", query); add_found(R_RUN, 0, 1, s, "In the terminal"); }
-    } else for (int i = 0; i < APPS - 1 && found_n < 6; i++) add_found(R_APP, i, 100 - i, app_list[i]->name, "App");   /* always in the same place */
+        ksnprintf(s, sizeof s, "Find \"%s\"", query); add_found(R_WEB, 0, 2, s, "On the internet");
+        if (found_n < 7) { ksnprintf(s, sizeof s, "Run \"%s\"", query); add_found(R_RUN, 0, 1, s, "In the terminal"); }
+    } else for (int k = 0; k < APPS - 1; k++) add_found(R_APP, bar_order[k], 100 - k, app_list[bar_order[k]]->name, "App");   /* always in the same place */
 }
 static void launch(void) {
     if (launcher.open) { panel_close(&launcher); return; }
@@ -806,22 +811,23 @@ static void choose(void) {
     if (picked < 0 || (picked < 10 && picked >= found_n)) return;
     panel_close(&launcher);
     if (picked >= 20) { act(picked == 20 ? 7 : 8); return; }
-    if (picked >= 10) { notes_open(files[recent[picked - 10]].name); return; }
+    if (picked >= 10) { open_file(files[recent[picked - 10]].name); return; }
     struct found f = found[picked];
     switch (f.kind) {
     case R_APP: if (settings.ui_often[f.which] < 200) settings.ui_often[f.which]++; window_open(f.which); break;
-    case R_FILE: notes_open(files[f.which].name); break;
+    case R_FILE: open_file(files[f.which].name); break;
     case R_ACTION: act(f.which); break;
     case R_MATH: clip_copy(f.title + 2, strlen(f.title + 2)); shell_card(I_NOTES, "Copied", f.title + 2); break;
+    case R_WEB: web_open("chiral:start"); web_go(query); break;
     case R_RUN: window_open(A_TERMINAL); if (!shell_submit(query)) shell_card(I_TERMINAL, "The terminal is busy", "Finish what is running there first"); break;
     }
 }
 static void launcher_key(int k) {
     if (k == 27) { panel_close(&launcher); return; }
     if (k == '\n') { choose(); return; }
-    if (k == KEY_DOWN || k == '\t') { if (found_n) picked = picked < 0 ? 0 : (picked + (query_n || k == '\t' ? 1 : 3)) % found_n; launcher.dirty = true; return; }
+    if (k == KEY_DOWN || k == '\t') { if (found_n) picked = picked < 0 ? 0 : (picked + (query_n || k == '\t' ? 1 : 4)) % found_n; launcher.dirty = true; return; }
     if (!query_n && (k == KEY_LEFT || k == KEY_RIGHT)) { picked = clamp(picked + (k == KEY_LEFT ? -1 : 1), 0, found_n - 1); launcher.dirty = true; return; }
-    if (k == KEY_UP) { if (found_n) picked = picked < 0 ? 0 : (picked + found_n - (query_n ? 1 : 3) % found_n) % found_n; launcher.dirty = true; return; }
+    if (k == KEY_UP) { if (found_n) picked = picked < 0 ? 0 : (picked + found_n - (query_n ? 1 : 4) % found_n) % found_n; launcher.dirty = true; return; }
     if (k == '\b') { if (query_n) query[--query_n] = 0; }
     else if (k >= 32 && k < 127 && query_n < 40) { query[query_n++] = k; query[query_n] = 0; }
     else return;
@@ -1074,7 +1080,7 @@ static void draw_panel(struct panel *p, struct rect r, int a) {
             u32 ink = i == picked ? 0xFFFFFF : T.text;
             if (i == picked) d_round(row, S(8), accent, a);
             if (f->kind == R_FILE) d_page((struct rect){ ic.x + S(3), ic.y, S(20), S(26) }, f->title, a);
-            else d_image(&icons[f->kind == R_APP ? app_list[f->which]->icon : f->kind == R_RUN ? I_TERMINAL : f->kind == R_MATH ? I_NOTES : I_SETTINGS], ic, S(6), a);
+            else d_image(&icons[f->kind == R_APP ? app_list[f->which]->icon : f->kind == R_RUN ? I_TERMINAL : f->kind == R_WEB ? I_BROWSER : f->kind == R_MATH ? I_NOTES : I_SETTINGS], ic, S(6), a);
             d_text_fit(f->kind == R_MATH ? BOLD : BODY, row.x + S(46), row.y + S(11), row.w - S(160), f->title, ink, a);
             d_text(SMALL, row.x + row.w - S(12) - text_width(SMALL, f->hint, -1), row.y + S(13), f->hint, i == picked ? 0xFFFFFF : T.dim, a * 220 >> 8);
         }
@@ -1806,7 +1812,7 @@ static void desktop_task(int unused) {
         again = true;
         int mask = settings.ui_used ? settings.ui_open : 1 << A_WELCOME;
         u8 where[APPS];
-        memcpy(where, settings.ui_where, APPS);
+        memcpy(where, settings.ui_where, 7); where[7] = settings.ui_where2;
         for (int i = 0; i < APPS; i++) if (mask >> i & 1) { window_open(i); windows[i].space = where[i] % SPACES; }
         settings.ui_open = mask;
     } else for (int i = 0; i < APPS; i++) windows[i].dirty = true;
@@ -1835,6 +1841,8 @@ static const char *start(void) {
     if (running) return NULL;
     W = gfx_screen.width; H = gfx_screen.height;
     if (!canvas_make(&back, W, H, &back_pages) || !canvas_make(&wall, W, H, &wall_pages)) { let_go(); return "not enough memory"; }
+    struct mem_stats m = memory_stats();             /* the screen fits, but so must icons and at least one window */
+    if (m.total - m.used < (u64)W * H * 4 + (1u << 20)) { let_go(); return "not enough memory"; }
     if (!mouse_seen) { mouse_x = W / 2; mouse_y = H / 2; }
     widgets_load(W, WORK_H);
     for (int i = 0; i < APPS; i++) if (!windows[i].app) { windows[i].app = app_list[i]; order[i] = i; }

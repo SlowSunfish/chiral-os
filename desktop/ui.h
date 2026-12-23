@@ -59,7 +59,7 @@ struct glass { u32 *low; size_t pages; int w, h; struct rect r; bool valid; };
 void glass_capture(struct glass *g, struct rect r);
 void d_glass(struct glass *g, struct rect r, int radius, u32 tint, int tint_part, int alpha);
 
-enum icon { I_FILES, I_NOTES, I_TERMINAL, I_MONITOR, I_SETTINGS, I_TRASH, I_WELCOME, ICONS };
+enum icon { I_FILES, I_NOTES, I_TERMINAL, I_MONITOR, I_SETTINGS, I_TRASH, I_WELCOME, I_BROWSER, ICONS };
 extern struct canvas icons[ICONS];
 #define ICON_SIZE S(56)
 void icons_make(void);
@@ -79,7 +79,7 @@ void theme_load(void);
 #define AMBER RGB(0xF5, 0xB0, 0x3D)
 
 /* --- ui_shell.c -------------------------------------------------------------- */
-enum { A_WELCOME, A_FILES, A_NOTES, A_TERMINAL, A_MONITOR, A_SETTINGS, A_TRASH, APPS };
+enum { A_WELCOME, A_FILES, A_NOTES, A_TERMINAL, A_MONITOR, A_SETTINGS, A_TRASH, A_BROWSER, APPS };
 enum mouse_kind { M_DOWN, M_UP, M_MOVE, M_RIGHT, M_DOUBLE, M_LEAVE };
 struct window;
 struct app {
@@ -140,7 +140,7 @@ struct toggle { struct rect r; struct spring knob; };
 void d_toggle(struct toggle *t, int x, int y, bool on);
 
 /* --- the apps ---------------------------------------------------------------- */
-extern const struct app app_welcome, app_files, app_notes, app_terminal, app_monitor, app_settings, app_trash;
+extern const struct app app_welcome, app_files, app_notes, app_terminal, app_monitor, app_settings, app_trash, app_browser;
 void files_trash(u64 slots);                        /* with undo */
 void files_undo(void);
 void files_empty_trash(void);
@@ -168,3 +168,18 @@ void widget_drop(void);                             /* also a plain click */
 void widgets_load(int w, int h);
 void d_month(struct rect r, int year, int month, int today, int alpha);
 void monitor_now(int *cpu, int *memory);
+
+/* --- ui_picture.c -------------------------------------------------------------- */
+struct picture { struct canvas c; size_t pages; int real_w, real_h; const char *error; };
+bool picture_load(struct picture *p, const u8 *data, size_t n, int max_w);  /* shrinks to max_w */
+void picture_free(struct picture *p);
+bool inflate_to(const u8 *data, size_t n, bool (*out)(void *ctx, const u8 *p, size_t n), void *ctx);
+size_t squeeze(const u8 *in, size_t n, u8 *out, size_t room);
+bool unsqueeze(const u8 *in, size_t n, u8 *out, size_t want);
+void d_wipe(struct canvas *c, u32 color);
+
+/* --- ui_web.c, ui_page.c -------------------------------------------------------- */
+void web_open(const char *url);                     /* in a new tab, and show the browser */
+void web_go(const char *what);                       /* an address, a file, or something to search for */
+size_t web_memory(void);
+void open_file(const char *name);                   /* in the app that fits */

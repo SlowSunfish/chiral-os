@@ -233,7 +233,7 @@ static struct link_peer menu_peer;
 static bool menu_has_peer;
 static void menu_files(int item) {
     if (menu_has_peer) { if (item == 3) { files_send(files[menu_slot].name, &menu_peer); return; } if (item > 3) item--; }
-    if (item == 0) notes_open(files[menu_slot].name);
+    if (item == 0) open_file(files[menu_slot].name);
     if (item == 1) shell_look(menu_slot, on_screen(&views[0], menu_slot));
     if (item == 2) rename_start(menu_slot);
     if (item == 3) files_trash(views[0].selected);
@@ -263,7 +263,7 @@ static void mouse(struct window *w, enum mouse_kind kind, int x, int y) {
         w->dirty = true;
     }
     if (kind == M_DOUBLE && at >= 0) {
-        if (v->kind == 1) notes_open(files[at].name); else { fs_set_state(at, 1); changed(); }
+        if (v->kind == 1) open_file(files[at].name); else { fs_set_state(at, 1); changed(); }
     }
     if (kind == M_RIGHT) {
         int sx = w->x + x, sy = w->y + TITLE_H + y;
@@ -324,7 +324,7 @@ static void key(struct window *w, int k) {
         }
     }
     if (at < 0) return;
-    if (k == '\n') { if (v->kind == 1) notes_open(files[list[at]].name); else menu_trash(0); }
+    if (k == '\n') { if (v->kind == 1) open_file(files[list[at]].name); else menu_trash(0); }
     if (k == ' ') shell_look(list[at], on_screen(v, list[at]));
     if ((k == KEY_DELETE || k == '\b') && v->kind == 1) files_trash(v->selected);
     if (k == CTRL('r') && v->kind == 1) rename_start(list[at]);

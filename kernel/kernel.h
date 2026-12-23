@@ -3,7 +3,7 @@
 #include <stdarg.h>
 
 #define OS_NAME    "Chiral OS"
-#define OS_VERSION "0.5"
+#define OS_VERSION "0.6"
 
 /* --- string.c ------------------------------------------------------------ */
 void *memset(void *d, int c, size_t n);
@@ -49,7 +49,7 @@ struct mem_stats { u64 total, used, kernel, heap_total, heap_used; };
 struct mem_stats memory_stats(void);
 
 /* --- keys.c -------------------------------------------------------------- */
-enum { KEY_UP = 0x100, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_HOME, KEY_END, KEY_DELETE };
+enum { KEY_UP = 0x100, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_HOME, KEY_END, KEY_DELETE, KEY_BACK, KEY_FORWARD };
 #define CTRL(c) ((c) & 0x1F)
 int  key_poll(void);            /* a key, or -1 if none is waiting */
 int  key_wait(void);
@@ -102,7 +102,8 @@ void fs_unlock(void);
 struct settings { u8 link_key[32]; char link_name[16]; u8 has_key, link_on;
     u8 ui_used, ui_light, ui_accent, ui_motion, ui_speed, ui_left, ui_blur, ui_open, ui_tour, ui_often[8];     /* the desktop */
     u8 ui_place[7][4], ui_where[7], ui_widget[4], ui_quiet, ui_contrast;    /* windows (in 8 dots), widgets */
-    u8 unused[4]; };
+    u8 ui_place2[4], ui_where2;                     /* the browser's window */
+    u8 unused[7]; };
 extern struct settings settings;
 bool settings_save(void);
 /* These return NULL on success, or what went wrong. */

@@ -44,6 +44,7 @@ static inline int covered(const u16 *c, int radius, int x, int y, int w, int h) 
     return cx < radius && cy < radius ? c[cy * radius + cx] : 256;
 }
 
+void d_wipe(struct canvas *c, u32 color) { for (size_t i = 0; i < (size_t)c->pitch * c->height; i++) c->pixels[i] = color; }
 void d_fill(struct rect r, u32 color, int alpha) { d_round(r, 0, color, alpha); }
 void d_round(struct rect r, int radius, u32 color, int alpha) {
     if (alpha <= 0 || r.w <= 0 || r.h <= 0) return;
@@ -404,6 +405,12 @@ void icons_make(void) {
             BOX(17, 20, 22, 24, 5, RGB(0x7A, 0x86, 0x9E), 256); BOX(17, 20, 22, 6, 0, RGB(0x7A, 0x86, 0x9E), 256);
             BOX(13, 15, 30, 4, 2, RGB(0x5E, 0x69, 0x82), 256); BOX(23, 11, 10, 6, 2, RGB(0x5E, 0x69, 0x82), 256);
             for (int k = 0; k < 3; k++) BOX(22 + k * 5, 26, 2, 13, 1, 0xFFFFFF, 220);
+            break;
+        case I_BROWSER:                             /* a globe */
+            tile(RGB(0x4F, 0xC3, 0xF0), RGB(0x2B, 0x5F, 0xE0));
+            BOX(12, 12, 32, 32, 16, 0xFFFFFF, 256); BOX(15, 15, 26, 26, 13, RGB(0x3C, 0x8C, 0xE8), 256);
+            BOX(21, 12, 14, 32, 7, 0xFFFFFF, 256); BOX(24, 14, 8, 28, 4, RGB(0x3C, 0x8C, 0xE8), 256);
+            BOX(13, 26, 30, 3, 0, 0xFFFFFF, 256); BOX(26, 13, 3, 30, 0, 0xFFFFFF, 256);
             break;
         case I_WELCOME:
             tile(RGB(0x6A, 0x5C, 0xF2), RGB(0x1B, 0xA0, 0xB0));

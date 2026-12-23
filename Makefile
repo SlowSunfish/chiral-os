@@ -14,7 +14,7 @@ DRIVERS  = hardware loader net virtio virtio_input
 
 # THE LIMIT. The build stops if the kernel and apps grow past this. The limits
 # for memory and startup time are at the top of tests/test.py.
-MAX_KERNEL_KB = 320
+MAX_KERNEL_KB = 448
 
 OUT    = build/$(ARCH)
 CC     = $(CROSS)gcc
@@ -22,9 +22,9 @@ CFLAGS = -std=gnu11 -Os -g -Wall -Wextra -Werror -ffreestanding -fno-pic -fno-pi
          -fno-stack-protector -fno-asynchronous-unwind-tables -fno-omit-frame-pointer -fno-strict-aliasing \
          -fno-tree-loop-distribute-patterns
 SRC    = $(wildcard kernel/*.c) $(DRIVERS:%=drivers/%.c) $(wildcard arch/$(ARCH)/*.c) $(patsubst %,apps/%.c,$(filter-out desktop,$(APPS))) \
-         $(if $(filter desktop,$(APPS)),$(wildcard desktop/*.c))
+         $(if $(filter desktop,$(APPS)),$(wildcard desktop/*.c) $(wildcard net/*.c))
 OBJ    = $(patsubst %.c,$(OUT)/%.o,$(notdir $(SRC)))
-vpath %.c kernel arch/$(ARCH) apps drivers desktop
+vpath %.c kernel arch/$(ARCH) apps drivers desktop net
 
 DRV    = $(LOADABLE:%=$(OUT)/%-$(ARCH).drv)
 
@@ -34,7 +34,7 @@ os: $(OS)
 
 $(OUT):
 	mkdir -p $@
-$(OUT)/%.o: %.c $(wildcard kernel/*.h) $(wildcard drivers/*.h) $(wildcard desktop/*.h) arch/arch.h $(wildcard arch/$(ARCH)/*.h) | $(OUT)
+$(OUT)/%.o: %.c $(wildcard kernel/*.h) $(wildcard drivers/*.h) $(wildcard desktop/*.h) $(wildcard net/*.h) arch/arch.h $(wildcard arch/$(ARCH)/*.h) | $(OUT)
 	@echo "  $<"
 	@$(CC) $(CFLAGS) $(if $(filter %/ui_draw.o %/gfx.o,$@),-O2) -c $< -o $@
 # A loadable driver is a flat file that works at any address (drivers/loader.c).
@@ -66,7 +66,11 @@ debug: os
 	$(RUN) -s -S
 test:
 	@$(MAKE) --no-print-directory both
+	python3 tests/host_test.py
+	python3 tests/secure_test.py
 	python3 tests/test.py
+	python3 tests/net_test.py
+	python3 tests/browser_test.py
 	python3 tests/link_test.py
 web:                    # chiralos-web.html: runs in a browser. Needs clang, lld, and npm i -g binaryen
 	sh arch/web/build.sh
