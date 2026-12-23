@@ -33,6 +33,7 @@ _start:
     jmp .hang
 
 section .text
+; Numbers 0-31 are exceptions, 32-47 devices, the rest our own.
 ; Every interrupt lands in its own stub, which pushes its number and joins the
 ; common path. The CPU pushes an error code for a few exceptions; for the rest
 ; we push a 0 so that the stack always looks like struct frame.
@@ -46,7 +47,7 @@ isr%1:
 %endmacro
 
 %assign i 0
-%rep 49
+%rep 64
     STUB i
 %assign i i+1
 %endrep
@@ -103,7 +104,7 @@ gdt_pointer:
 align 8
 isr_table:
 %assign i 0
-%rep 49
+%rep 64
     dq isr %+ i
 %assign i i+1
 %endrep

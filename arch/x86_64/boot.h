@@ -1,4 +1,4 @@
-/* What the startup code found out. boot.asm (old BIOS) and uefi.c (modern PCs)
+/* What the startup code found out. boot.asm (old BIOS) and uefi/uefi.c (modern PCs)
  * both fill this in, so the kernel need not care which one started it. */
 #pragma once
 #include <stdint.h>

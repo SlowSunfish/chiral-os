@@ -43,6 +43,7 @@ void boot_early(const struct boot_info *from) {
     __asm__ volatile("wrmsr" :: "c"(0x277), "a"(0x00070106), "d"(0x00070406));     /* what FAST_PIXELS means */
     __asm__ volatile("mov %0, %%cr3" :: "r"(top) : "memory");
 }
+u64 boot_cycles_per_second(void) { return boot.cycles_per_second; }
 void arch_memory(void (*add)(u64, u64, bool)) {
     for (u32 i = 0; i < boot.ranges; i++) add(boot.range[i].base, boot.range[i].length, boot.range[i].type == 1);
 }

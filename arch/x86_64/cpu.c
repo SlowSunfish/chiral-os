@@ -12,6 +12,41 @@ struct frame {                  /* what isr_common leaves on the stack */
     u64 rip, cs, rflags, rsp, ss;
 };
 #define YIELD_VECTOR 48
+#define APIC_TIMER   49
+#define APIC_NOTHING 63
+
+/* --- The APIC: the interrupt controller inside modern CPUs ------------------ */
+static bool apic_new_style;
+static u64 msr_read(u32 r) { u32 a, d; __asm__ volatile("rdmsr" : "=a"(a), "=d"(d) : "c"(r)); return (u64)d << 32 | a; }
+static void msr_write(u32 r, u64 v) { __asm__ volatile("wrmsr" :: "c"(r), "a"((u32)v), "d"((u32)(v >> 32))); }
+static u32 apic_read(u32 r) { return apic_new_style ? msr_read(0x800 + (r >> 4)) : *(volatile u32 *)(0xFEE00000UL + r); }
+static void apic_write(u32 r, u32 v) { if (apic_new_style) msr_write(0x800 + (r >> 4), v); else *(volatile u32 *)(0xFEE00000UL + r) = v; }
+
+/* UEFI may leave it set up for itself. Make it pass on interrupts from the old
+ * controller, which we use for the keyboard and mouse. */
+static bool apic_start(void) {
+    u32 a = 1, b, c, d;
+    __asm__("cpuid" : "+a"(a), "=b"(b), "=c"(c), "=d"(d));
+    if (!(d & 1 << 9) || !(msr_read(0x1B) & 1 << 11)) return false;    /* none, or off: then nothing is in the way */
+    apic_new_style = msr_read(0x1B) & 1 << 10;
+    apic_write(0x320, 1 << 16);             /* its timer: off */
+    apic_write(0x350, 0x700);               /* first wire: the old controller */
+    apic_write(0x360, 0x400);               /* second wire: hardware failures */
+    apic_write(0x80, 0);
+    apic_write(0xF0, 0x100 | APIC_NOTHING);
+    return true;
+}
+/* Newer PCs may have no old-style timer. Then we use the APIC's, and measure it
+ * against the CPU's counter, which uefi/uefi.c has timed for us. */
+static void apic_timer(void) {
+    u64 wait = boot_cycles_per_second() / HZ;
+    apic_write(0x3E0, 3);                   /* count every 16th beat */
+    apic_write(0x380, 0xFFFFFFFF);
+    for (u64 start = cpu_cycles(); cpu_cycles() - start < wait; ) {}
+    u32 beats = 0xFFFFFFFF - apic_read(0x390);
+    apic_write(0x320, 1 << 17 | APIC_TIMER);
+    apic_write(0x380, beats);
+}
 
 static void crash(const char *title, struct frame *f) {
     static const char *const names[] = { "rip", "rsp", "error", "cr2", "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rflags" };
@@ -45,6 +80,9 @@ struct frame *interrupt_dispatch(struct frame *f) {
     }
     if (f->number == YIELD_VECTOR) return schedule(f, false);
 
+    if (f->number == APIC_TIMER) { apic_write(0xB0, 0); return schedule(f, true); }
+    if (f->number > YIELD_VECTOR) return f;
+
     int irq = f->number - 32;
     if (irq == 7 || irq == 15) {            /* the chip sometimes invents these */
         u16 port = irq == 7 ? 0x20 : 0xA0;
@@ -59,7 +97,7 @@ struct frame *interrupt_dispatch(struct frame *f) {
 }
 
 void cpu_init(void) {
-    for (int i = 0; i <= YIELD_VECTOR; i++) {
+    for (int i = 0; i < 64; i++) {
         u64 a = isr_table[i];
         idt[i] = (struct idt_entry){ (u16)a, 0x08, 0, 0x8E, (u16)(a >> 16), (u32)(a >> 32), 0 };
     }
@@ -76,7 +114,15 @@ void cpu_init(void) {
 
     u32 divisor = 1193182 / HZ;
     outb(0x43, 0x36); outb(0x40, divisor & 0xFF); outb(0x40, divisor >> 8);
+    bool apic = apic_start();
     __asm__ volatile("sti");
+
+    u64 start = cpu_cycles(), before = ticks;   /* is that timer really there? */
+    while (ticks == before && cpu_cycles() - start < 400000000) {}
+    if (ticks != before) return;
+    if (!apic || !boot_cycles_per_second()) panic("This computer has no timer that we can use");
+    outb(0x21, 0xFD);
+    apic_timer();
 }
 
 void cpu_idle(void)  { __asm__ volatile("sti; hlt"); }

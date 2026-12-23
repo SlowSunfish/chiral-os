@@ -42,9 +42,9 @@ They find each other in about a second. Link stays on after a restart until you 
 
 ## A PC and an ARM computer, on Arch Linux
 
-    sudo pacman -S --needed base-devel nasm python qemu-desktop qemu-system-aarch64 aarch64-linux-gnu-gcc && make both
+    sudo pacman -S --needed base-devel nasm clang lld python qemu-desktop qemu-system-aarch64 aarch64-linux-gnu-gcc edk2-ovmf && make both
 
-Then `make run` in one terminal and `make run ARCH=arm64` in another. The ARM one starts without its `random` driver. Link them, type `drivers get` on it, and it gets the driver from the PC. The tests also need `python-cryptography`.
+Then `make run` in one terminal and `make run ARCH=arm64` in another. The ARM one starts without its `random` driver. Link them, type `drivers get` on it, and it gets the driver from the PC. The tests also need `python-cryptography`. `make run UEFI=1` starts the PC version the way a modern PC does.
 
 ## The four rules
 

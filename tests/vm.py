@@ -101,11 +101,18 @@ def new_disk(name, *drivers):
     path = os.path.join(TMP, name)
     subprocess.run([sys.executable, os.path.join(ROOT, 'tools/mkfs.py'), path, *drivers], check=True)
     return path
-def pc_disk(name, *drivers):            # the real bootloader and kernel, with no files
-    path = new_disk(name, *drivers)
-    with open(os.path.join(ROOT, 'chiralos-pc.img'), 'rb') as f: boot = f.read(2048 * 512)
-    with open(path, 'r+b') as f: f.write(boot)
-    return path
+def pc_disk(name, *drivers):            # the real image, with its files taken out
+    path = os.path.join(TMP, name)
+    shutil.copy(os.path.join(ROOT, 'chiralos-pc.img'), path)
+    with open(path, 'r+b') as f: f.seek(2048 * 512); f.write(bytes(9 * 512))
+    return new_disk(name, *drivers)
+
+# The firmware of a modern PC, for QEMU
+FIRMWARE = next((f for f in ('/usr/share/edk2/x64/OVMF_CODE.4m.fd', '/usr/share/OVMF/OVMF_CODE_4M.fd') if os.path.exists(f)), None)
+def uefi():                             # with a fresh chip for the firmware's own settings
+    chip = tempfile.mkstemp(dir=TMP)[1]
+    shutil.copy(FIRMWARE.replace('CODE', 'VARS'), chip)
+    return ['-drive', f'if=pflash,format=raw,readonly=on,file={FIRMWARE}', '-drive', f'if=pflash,format=raw,file={chip}']
 
 def start(arch, image, memory=128, **more):
     vm = VM(arch, image, memory, **more)

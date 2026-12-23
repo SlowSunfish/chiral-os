@@ -91,9 +91,26 @@ def test(arch):
     for mb in 8, 3000:
         vm = start(arch, image, mb); vm.run('calc 6*7', '\n42'); vm.quit(); check(f'works with {mb} MB of memory')
 
+def test_uefi():
+    print('\nModern PC (UEFI)')
+    global vm
+    if not FIRMWARE: print('  skipped: install OVMF (edk2-ovmf on Arch) to run these'); return
+    image = pc_disk('uefi.img')
+    for name, more, memory in ('starts', [], 128), ('newer chipset, no old-style timer', ['-machine', 'q35,pit=off,hpet=off'], 128), ('6 GB of memory', [], 6144):
+        vm = start('x86_64', image, memory, extra=uefi() + more); check(name)
+        before, began = vm.number('ticks'), time.time(); time.sleep(3)
+        speed = (vm.number('ticks') - before) / (time.time() - began); check(f'time runs at the right speed ({speed:.0f} ticks a second, should be 100)', 90 < speed < 110)
+        vm.run('calc 6*7', '\n42')
+        if name == 'starts':
+            check('has graphics', vm.number('gfx_on') & 255); vm.shot('uefi')
+            vm.run('write kept.txt both ways', 'chiral>'); vm.run('cat kept.txt', '\nboth ways'); time.sleep(.3)
+        vm.quit()
+    vm = start('x86_64', image); vm.run('cat kept.txt', '\nboth ways'); vm.quit(); check('the same disk also starts the old way, with the same files')
+
 vm = None
 try:
     for arch in 'x86_64', 'arm64': test(arch)
+    test_uefi()
     print(f'\nAll {count()} checks passed.')
 finally:
     if vm: vm.quit()
