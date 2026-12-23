@@ -7,18 +7,34 @@ void *memset(void *d, int c, size_t n) {
     __asm__ volatile("rep stosb" : "+D"(d), "+c"(n) : "a"(c) : "memory");
     return r;
 }
+/* Eight bytes at a time. The desktop copies whole screens, so this is what it waits for. */
 void *memcpy(void *d, const void *s, size_t n) {
     void *r = d;
-    __asm__ volatile("rep movsb" : "+D"(d), "+S"(s), "+c"(n) :: "memory");
+    size_t big = n / 8, rest = n % 8;
+    __asm__ volatile("rep movsq" : "+D"(d), "+S"(s), "+c"(big) :: "memory");
+    __asm__ volatile("rep movsb" : "+D"(d), "+S"(s), "+c"(rest) :: "memory");
     return r;
 }
 #else
 void *memset(void *d, int c, size_t n) { u8 *a = d; while (n--) *a++ = c; return d; }
-void *memcpy(void *d, const void *s, size_t n) { u8 *a = d; const u8 *b = s; while (n--) *a++ = *b++; return d; }
+void *memcpy(void *d, const void *s, size_t n) {    /* pairs of 8 bytes, when both ends line up */
+    u8 *a = d; const u8 *b = s;
+    if (n >= 32 && (((u64)a ^ (u64)b) & 7) == 0) {
+        while ((u64)a & 7) { *a++ = *b++; n--; }
+        u64 x, y;
+        for (; n >= 16; n -= 16) __asm__ volatile("ldp %0, %1, [%3], #16\n stp %0, %1, [%2], #16" : "=&r"(x), "=&r"(y), "+r"(a), "+r"(b) :: "memory");
+    } else if (n >= 32 && (((u64)a | (u64)b) & 3) == 0) {
+        u32 x;
+        for (; n >= 4; n -= 4) __asm__ volatile("ldr %w0, [%2], #4\n str %w0, [%1], #4" : "=&r"(x), "+r"(a), "+r"(b) :: "memory");
+    }
+    while (n--) *a++ = *b++;
+    return d;
+}
 #endif
 void *memmove(void *d, const void *s, size_t n) {
     u8 *a = d; const u8 *b = s;
-    if (a <= b || a >= b + n) return memcpy(d, s, n);
+    if (a >= b + n || a + n <= b || (a <= b && b - a >= 16)) return memcpy(d, s, n);
+    if (a <= b) { while (n--) *a++ = *b++; return d; }
     while (n--) a[n] = b[n];
     return d;
 }
